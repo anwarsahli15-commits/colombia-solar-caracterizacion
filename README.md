@@ -12,11 +12,12 @@ Por sector: PB1, PB2, Etapa 1, Mukura, 7 de Abril y cualquier otro que aparezca 
 
 1. En **Archivos y carga**, arrastra los ZIP de OneDrive (sirven de más de 1 GB) o elige la carpeta descomprimida. Los archivos se leen en el navegador, uno por uno; no se suben a ningún servidor.
 2. El tablero clasifica cada archivo por subcomponente, tema, sector, fecha y tipo (acta, listado, evaluación, foto, captura, pieza) y cuenta las **jornadas** (sector + tema + fecha).
-3. Con la clave de acceso, **lee las listas de asistencia**: cada página escaneada se convierte en imagen y se envía a `/api/leer`, que la transcribe con la API de Claude. Las páginas con texto digital se leen sin IA y las páginas escaneadas dos veces se omiten.
-4. Lo leído se guarda en el navegador (IndexedDB) con la huella de cada archivo (CRC-32 + tamaño). Si vuelves a cargar el mismo ZIP o un ZIP nuevo que repite archivos, lo ya contado **no se suma dos veces**.
-5. Filtra el tablero por **sector** y por **mes** (o todos los meses). Tocar una columna del gráfico de meses también filtra.
-6. **Descargar soportes** arma un ZIP con los archivos del sector y mes elegidos (y del subcomponente de la pestaña abierta), renombrados así: `<Sector> <Subcomponente> <Tema> <fecha> <Tipo de documento>.pdf`, por ejemplo `PB1 Capacitación casa a casa 08 septiembre 2026 Listado de asistencia.pdf`. Trae un `Indice de soportes.csv` con la ruta original de cada archivo. Requiere que los ZIP del consorcio estén cargados en la sesión.
-7. Exporta el respaldo (JSON) para pasar lo leído a otro computador, y las jornadas o los asistentes en CSV.
+3. **Cuenta los asistentes solo**, sin IA y sin costo: en cada lista (actas, listados, informes) ubica la tabla, endereza la página si viene girada, descarta el encabezado y cuenta las filas con nombre o documento escritos. Validado con las actas del 7, 8 y 9 de julio de 7 de Abril (257 de 258 filas) y las listas casa a casa (450 casas frente a 453 de la revisión manual). Las listas que no se pueden leer (fotos inclinadas) quedan marcadas para escribir el número a mano en Archivos → Corregir.
+4. Opcional, con la clave de acceso, **lee nombres y documentos con IA**: cada página escaneada se convierte en imagen y se envía a `/api/leer`, que la transcribe con la API de Claude. Las páginas con texto digital se leen sin IA y las páginas escaneadas dos veces se omiten.
+5. Lo leído se guarda en el navegador (IndexedDB) con la huella de cada archivo (CRC-32 + tamaño). Si vuelves a cargar el mismo ZIP o un ZIP nuevo que repite archivos, lo ya contado **no se suma dos veces**.
+6. Filtra el tablero por **sector** y por **mes** (o todos los meses). Tocar una columna del gráfico de meses también filtra.
+7. **Descargar soportes** arma un ZIP con los archivos del sector y mes elegidos (y del subcomponente de la pestaña abierta), renombrados así: `<Sector> <Subcomponente> <Tema> <fecha> <Tipo de documento>.pdf`, por ejemplo `PB1 Capacitación casa a casa 08 septiembre 2026 Listado de asistencia.pdf`. Trae un `Indice de soportes.csv` con la ruta original de cada archivo. Requiere que los ZIP del consorcio estén cargados en la sesión.
+8. Exporta el respaldo (JSON) para pasar lo leído a otro computador, y las jornadas o los asistentes en CSV.
 
 ## Reglas de conteo
 

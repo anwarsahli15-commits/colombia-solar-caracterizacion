@@ -30,19 +30,18 @@ export default function Sectores({ m, elegir }) {
               <div className="mini">
                 <div><div className="n">{fmt(s.total)}</div><div className="l">jornadas</div></div>
                 {['8.1', '8.2', '8.3'].map((k) => <div key={k}><div className="n" style={{ color: k === '8.3' ? '#0E5568' : COLOR_SUB[k] }}>{fmt(s[k])}</div><div className="l">{k}</div></div>)}
-                <div>{s.asistencias ? <div className="n">{fmt(s.asistencias)}</div> : <div className="n pend">al leer</div>}<div className="l">asistencias</div></div>
-                <div>{s.personas ? <div className="n">{fmt(s.personas)}</div> : <div className="n pend">al leer</div>}<div className="l">personas únicas</div></div>
+                <div><div className="n">{fmt(s.asistencias)}</div><div className="l">asistentes</div></div>
               </div>
               <div className="tabla-caja">
                 <table>
-                  <thead><tr><th>Sub.</th><th>Tema</th><th className="n">Jornadas</th><th className="n">Asistencias</th></tr></thead>
+                  <thead><tr><th>Sub.</th><th>Tema</th><th className="n">Jornadas</th><th className="n">Asistentes</th></tr></thead>
                   <tbody>
                     {filas.map((t) => (
                       <tr key={t.sub + t.tema}>
                         <td><span className={`chip s${t.sub.replace('.', '')}`}>{t.sub}</span></td>
                         <td>{t.tema}</td>
                         <td className="n">{fmt(t.j)}</td>
-                        <td className="n">{t.leidas ? fmt(t.a) : '—'}</td>
+                        <td className="n">{fmt(t.a)}</td>
                       </tr>
                     ))}
                   </tbody>

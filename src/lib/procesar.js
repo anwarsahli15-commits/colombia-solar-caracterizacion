@@ -2,7 +2,7 @@
 // huella de cada archivo y, si hay sesión, lee las planillas página por página.
 import { classify, ROLES_EVIDENCIA } from './classify.js';
 import { recorrerZip, huellaArchivo } from './zipread.js';
-import { paginasDePdf } from './pdfwork.js';
+import { paginasDePdf, contarPdf } from './pdfwork.js';
 import { leerPagina } from './servidor.js';
 import * as db from './db.js';
 
@@ -144,9 +144,40 @@ export async function leerArchivos(lista, { onProgreso, cancelado, concurrencia 
 
 // Conteo manual de registros de un archivo (cuando no hay lectura con IA).
 export async function guardarManual(rec, registros) {
+  if (registros === null) { const { manual, ...resto } = rec; await db.guardar(resto); return; } // quitar corrección
   const n = Math.max(0, Math.min(5000, Math.round(Number(registros) || 0)));
   await db.guardar({ ...rec, manual: { registros: n, en: new Date().toISOString() } });
 }
 
 // Lector del contenido de un archivo cargado en esta sesión (para descargar soportes).
 export const lectorDe = (fp) => lectores.get(fp);
+
+// --- Conteo automático de asistentes (sin IA) ---------------------------------
+export const VERSION_CONTEO = 2;
+export function porContar(registros) {
+  return registros.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && /\.pdf$/i.test(r.nombre)
+    && r.conteo?.v !== VERSION_CONTEO && lectores.has(r.fp));
+}
+
+export async function contarArchivos(lista, { onProgreso, cancelado } = {}) {
+  const estado = { archivos: lista.length, hechos: 0, filas: 0, errores: 0 };
+  for (const rec of lista) {
+    if (cancelado?.()) break;
+    onProgreso?.({ ...estado, actual: rec.nombre });
+    try {
+      const blob = await lectores.get(rec.fp)();
+      // Registros de recepción (renglones dobles, líneas tenues): se permite contar renglones de escritura.
+      const renglones = /Cuidemos nuestro sistema|material pedag/i.test(rec.clas.tema);
+      const c = await contarPdf(blob, { cancelado, renglones });
+      if (cancelado?.()) break;
+      estado.filas += c.total;
+      await db.guardar({ ...rec, conteo: { v: VERSION_CONTEO, ...c, en: new Date().toISOString() } });
+    } catch (e) {
+      estado.errores++;
+      await db.guardar({ ...rec, conteo: { v: VERSION_CONTEO, total: 0, error: e.message, paginas: [], en: new Date().toISOString() } });
+    }
+    estado.hechos++;
+    onProgreso?.({ ...estado, actual: rec.nombre });
+  }
+  return estado;
+}

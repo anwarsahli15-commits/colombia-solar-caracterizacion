@@ -7,7 +7,8 @@ const NOMBRE_TEMA = Object.fromEntries(TEMAS_CAP);
 
 export default function Capacitacion({ m }) {
   const cc = m.capacitacion.casa;
-  const leido = cc.registros > 0;
+  const leido = true;
+  const conNombres = cc.casasLista.length > 0;
   const [q, setQ] = useState('');
   const [soloIncompletas, setSoloIncompletas] = useState(false);
   const casas = useMemo(() => {
@@ -22,24 +23,24 @@ export default function Capacitacion({ m }) {
       <section className="rejilla" aria-label="Capacitación casa a casa">
         <Kpi oscuro titulo="Capacitaciones casa a casa" valor={cc.capacitaciones} pendiente={!leido} origen="calculado"
           nota="Suma de temas recibidos por cada casa (máximo 4 por casa)" />
-        <Kpi titulo="Casas capacitadas" valor={cc.casas} pendiente={!leido} origen="calculado" nota={leido ? `${fmt(cc.completas)} con los 4 temas` : 'Se calcula al leer las planillas'} />
+        <Kpi titulo="Casas capacitadas" valor={cc.casas} origen="calculado" nota={`${fmt(cc.completas)} con los 4 temas`} />
         <Kpi titulo="Jornadas casa a casa" valor={cc.jornadas} origen="encontrado" nota="Sector + fecha con listado de asistencia" />
-        <Kpi titulo="Personas capacitadas" valor={cc.personas} pendiente={!leido} origen="calculado" nota={leido ? `${fmt(cc.registros)} filas; las planillas por parejas de temas se cuentan una vez` : 'Por número de documento'} />
+        <Kpi titulo="Asistentes casa a casa" valor={cc.asistencias} origen="calculado" nota={`${fmt(cc.registros)} filas; las planillas por parejas de temas se cuentan una vez`} />
       </section>
 
       <Bloque titulo="Casa a casa por sector" id="cc-sector" nota={`${m.soportes.casasCerradas} casas cerradas con registro fotográfico (no son capacitaciones)`}>
         <div className="tabla-caja">
           <table>
-            <thead><tr><th>Sector</th><th className="n">Jornadas</th><th className="n">Filas</th><th className="n">Casas capacitadas</th><th className="n">Capacitaciones</th><th className="n">Casas con 4 temas</th><th className="n">Jornadas sin leer</th></tr></thead>
+            <thead><tr><th>Sector</th><th className="n">Jornadas</th><th className="n">Asistentes</th><th className="n">Casas capacitadas</th><th className="n">Capacitaciones</th><th className="n">Casas con 4 temas</th><th className="n">Jornadas sin contar</th></tr></thead>
             <tbody>
               {cc.porSector.map((s) => (
                 <tr key={s.sector}>
                   <th scope="row" className="fila">{s.sector}</th>
                   <td className="n">{fmt(s.jornadas || 0)}</td>
-                  <td className="n">{s.registros ? fmt(s.registros) : '—'}</td>
-                  <td className="n">{s.casas ? fmt(s.casas) : '—'}</td>
-                  <td className="n">{s.capacitaciones ? fmt(s.capacitaciones) : '—'}</td>
-                  <td className="n">{s.casas ? fmt(s.completas) : '—'}</td>
+                  <td className="n">{fmt(s.asistencias || 0)}</td>
+                  <td className="n">{fmt(s.casas)}</td>
+                  <td className="n">{fmt(s.capacitaciones)}</td>
+                  <td className="n">{fmt(s.completas)}</td>
                   <td className="n">{s.pendientes ? <span className="chip aviso">{s.pendientes}</span> : '0'}</td>
                 </tr>
               ))}
@@ -50,8 +51,8 @@ export default function Capacitacion({ m }) {
       </Bloque>
 
       <Bloque titulo="Casas capacitadas" id="cc-casas" nota="Una fila por casa; los temas se unen entre planillas y fechas">
-        {!leido ? (
-          <p className="aviso-caja info">Las casas salen de la columna “Dirección / No. de casa” de las planillas. Carga los ZIP y lee las planillas en la pestaña Archivos.</p>
+        {!conNombres ? (
+          <p className="aviso-caja info">Las casas se cuentan por filas diligenciadas: cada fila es una casa visitada con los 4 temas. Para ver la lista de casas por número de casa y nombre, usa la lectura con IA (opcional) en Archivos y carga.</p>
         ) : (
           <>
             <div className="btn-fila">
@@ -87,11 +88,10 @@ export default function Capacitacion({ m }) {
       <Bloque titulo="Capacitaciones grupales" id="cap-grupal" nota="Sesiones por tema en salón o espacio común; Reglas del juego va aparte">
         <Mini items={[
           { l: 'jornadas grupales', n: m.capacitacion.grupal.jornadas },
-          { l: 'asistencias', n: m.capacitacion.grupal.asistencias, pend: m.capacitacion.grupal.jornadas > 0 && !m.capacitacion.grupal.registros },
-          { l: 'personas únicas', n: m.capacitacion.grupal.personas, pend: m.capacitacion.grupal.jornadas > 0 && !m.capacitacion.grupal.registros },
-          { l: 'Reglas del juego (E1 + PB2, una vez)', n: m.capacitacion.aparte.jornadas },
+          { l: 'asistentes', n: m.capacitacion.grupal.asistencias },
+          { l: 'asistentes Reglas del juego (E1 + PB2, una vez)', n: m.capacitacion.aparte.asistencias },
         ]} />
-        <TablaTemas temas={grupalTemas} conCasas={false} />
+        <TablaTemas temas={grupalTemas} conCasas={false} conPersonas={m.hayLecturaIA} />
       </Bloque>
 
       <Bloque titulo="Detalle de jornadas" id="cap-det">

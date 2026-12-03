@@ -46,13 +46,25 @@ function sumar(a, ev) {
 }
 const cerrar = (a) => ({ ...a, personas: a.personas.size, casas: a.casas.size });
 
+// Encuesta iconográfica: una hoja por persona encuestada, no una tabla de asistencia.
+const esEncuesta = (r) => /Encuesta iconogr/i.test(r.clas.tema);
+export function totalConteo(r) {
+  if (!r.conteo) return 0;
+  if (esEncuesta(r)) return (r.conteo.paginas || []).filter((p) => !p.texto && !p.duplicadaDe && (p.blanco ?? 1) > 0.45).length;
+  return r.conteo.total;
+}
+
 export function fechaFinal(r) {
-  return r.lectura?.fechaContenido || r.clas.fecha || null;
+  return r.lectura?.fechaContenido || r.conteo?.fechaContenido || r.clas.fecha || null;
 }
 
 export function mesDe(r) {
-  return r.lectura?.fechaContenido?.slice(0, 7) || r.clas.mes || null;
+  return fechaFinal(r)?.slice(0, 7) || r.clas.mes || null;
 }
+
+// Planillas casa a casa diligenciadas por parejas de temas (Principios + Componentes y
+// Riesgos + Uso eficiente): las mismas personas firman dos planillas el mismo día (guía 5.4).
+export const DIAS_PAREJAS = ['PB1|2026-09-08', 'PB1|2026-09-09', 'PB1|2026-09-10', 'PB1|2026-09-15', 'PB2|2026-09-09'];
 
 export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos') {
   const recs = registros.filter((r) => r.clas && r.clas.rol !== 'basura');
@@ -73,14 +85,15 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
       eventos.set(k, {
         key: k, sub: c.sub, tema: c.tema, codigo: c.codigo, modalidad: c.modalidad, sectores: [...c.sectores],
         fecha, mes: fecha ? fecha.slice(0, 7) : c.mes || null, etiquetas: new Set(c.etiquetas), archivos: [],
-        registros: 0, asistencias: 0, personas: new Set(), casas: new Map(), filas: [], pendientes: 0, manual: 0, duplicados: [],
+        registros: 0, asistencias: 0, personas: new Set(), casas: new Map(), filas: [], pendientes: 0, manual: 0, auto: 0, duplicados: [],
       });
     }
     const ev = eventos.get(k);
     ev.archivos.push(r);
     c.etiquetas.forEach((e) => ev.etiquetas.add(e));
-    if (r.lectura?.fechaContenido && c.fecha && r.lectura.fechaContenido !== c.fecha) {
-      alertas.push({ tipo: 'Fecha', texto: `${r.nombre}: el contenido dice ${r.lectura.fechaContenido} y la carpeta o el nombre ${c.fecha}. Manda el contenido.`, sectores: c.sectores });
+    const fc = r.lectura?.fechaContenido || r.conteo?.fechaContenido;
+    if (fc && c.fecha && fc !== c.fecha) {
+      alertas.push({ tipo: 'Fecha', texto: `${r.nombre}: el contenido dice ${fc} y la carpeta o el nombre ${c.fecha}. Manda el contenido.`, sectores: c.sectores });
     }
   }
 
@@ -122,11 +135,21 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
       } else if (r.manual?.registros >= 0 && r.manual.registros !== undefined) {
         ev.registros += r.manual.registros;
         ev.manual += r.manual.registros;
+      } else if (r.conteo && !r.conteo.error) {
+        const n = totalConteo(r);
+        ev.registros += n;
+        ev.auto += n;
       } else if (/\.pdf$/i.test(r.nombre)) {
         ev.pendientes += 1;
       }
     }
-    ev.asistencias = ev.personas.size + ev.manual;
+    // Conteo automático en días de planillas por parejas: cada persona aparece dos veces.
+    ev.pareja = ev.modalidad === 'casa' && DIAS_PAREJAS.includes(`${ev.sectores[0]}|${ev.fecha}`);
+    const autoAjustado = ev.pareja ? Math.ceil(ev.auto / 2) : ev.auto;
+    if (ev.pareja && ev.auto) supuestos.add(`Días de planillas por parejas de temas (${DIAS_PAREJAS.map((d) => d.replace('|', ' ')).join(', ')}): en el conteo automático las filas se dividen entre 2 porque las mismas personas firman las dos planillas (guía 5.4).`);
+    ev.asistencias = ev.personas.size + ev.manual + autoAjustado;
+    ev.casasEstimadas = ev.modalidad === 'casa' ? ev.manual + autoAjustado : 0;
+    ev.leida = ev.pendientes === 0;
     if (ev.duplicados.length) alertas.push({ tipo: 'Duplicado', texto: `${ev.tema} ${ev.fecha || ''} (${ev.sectores.join(' + ')}): ${ev.duplicados.length} persona(s) aparecen dos veces el mismo día; se cuentan una vez (${ev.duplicados.slice(0, 3).join(', ')}).`, sectores: ev.sectores });
   }
 
@@ -156,8 +179,10 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
   const porSector = {};
   for (const ev of delMes) {
     for (const s of ev.sectores) {
-      if (!porSector[s]) porSector[s] = { sector: s, '8.1': 0, '8.2': 0, '8.3': 0, total: 0, asistencias: 0, personas: new Set() };
+      if (!porSector[s]) porSector[s] = { sector: s, '8.1': 0, '8.2': 0, '8.3': 0, total: 0, asistencias: 0, personas: new Set(), asist: { '8.1': 0, '8.2': 0, '8.3': 0, total: 0 } };
       porSector[s][ev.sub] += 1;
+      porSector[s].asist[ev.sub] += ev.asistencias;
+      porSector[s].asist.total += ev.asistencias;
       porSector[s].total += 1;
       porSector[s].asistencias += ev.asistencias;
       ev.personas.forEach((p) => porSector[s].personas.add(p));
@@ -170,9 +195,11 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
   const porMes = {};
   for (const ev of delSector) {
     const m = ev.mes || 'sin fecha';
-    if (!porMes[m]) porMes[m] = { mes: m, '8.1': 0, '8.2': 0, '8.3': 0, total: 0 };
+    if (!porMes[m]) porMes[m] = { mes: m, '8.1': 0, '8.2': 0, '8.3': 0, total: 0, asist: { mes: m, '8.1': 0, '8.2': 0, '8.3': 0, total: 0 } };
     porMes[m][ev.sub] += 1;
     porMes[m].total += 1;
+    porMes[m].asist[ev.sub] += ev.asistencias;
+    porMes[m].asist.total += ev.asistencias;
   }
   const meses = Object.values(porMes).sort((a, b) => a.mes.localeCompare(b.mes));
 
@@ -203,17 +230,25 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
     casaPorSector[s].jornadas = (casaPorSector[s].jornadas || 0) + 1;
     casaPorSector[s].registros = (casaPorSector[s].registros || 0) + ev.registros;
     casaPorSector[s].pendientes = (casaPorSector[s].pendientes || 0) + (ev.pendientes ? 1 : 0);
+    casaPorSector[s].casas += ev.casasEstimadas;
+    casaPorSector[s].capacitaciones += 4 * ev.casasEstimadas;
+    casaPorSector[s].completas += ev.casasEstimadas;
+    casaPorSector[s].asistencias = (casaPorSector[s].asistencias || 0) + ev.asistencias;
   }
   const casaSinCasa = casaEv.reduce((n, ev) => n + ev.filas.filter((f) => !claveCasa(f.casa, ev.sectores[0])).length, 0);
+  if (casaEv.some((e) => e.casasEstimadas)) supuestos.add('Casa a casa sin lectura de nombres: cada fila diligenciada es una casa visitada que recibió los 4 temas (guía 6.2), así que capacitaciones = casas × 4.');
   if (casaSinCasa) supuestos.add(`${casaSinCasa} registro(s) casa a casa sin número de casa legible: cuentan como asistencia, no como casa capacitada.`);
 
   const agrupar = (evs) => { const a = nuevoAgregado(); evs.forEach((e) => sumar(a, e)); return cerrar(a); };
   const capacitacion = {
     casa: {
       ...agrupar(casaEv),
-      casas: casasLista.length,
-      capacitaciones: casasLista.reduce((n, c) => n + c.temas.length, 0),
-      completas: casasLista.filter((c) => c.temas.length === 4).length,
+      // Con lectura IA: casas reales por dirección. Con conteo automático: una fila = una casa visitada
+      // con los 4 temas (guía 6.2), tras unir las planillas por parejas.
+      casasEstimadas: casaEv.reduce((n, e) => n + e.casasEstimadas, 0),
+      casas: casasLista.length + casaEv.reduce((n, e) => n + e.casasEstimadas, 0),
+      capacitaciones: casasLista.reduce((n, c) => n + c.temas.length, 0) + 4 * casaEv.reduce((n, e) => n + e.casasEstimadas, 0),
+      completas: casasLista.filter((c) => c.temas.length === 4).length + casaEv.reduce((n, e) => n + e.casasEstimadas, 0),
       porSector: Object.values(casaPorSector).sort((a, b) => ORDEN_SECTORES.indexOf(a.sector) - ORDEN_SECTORES.indexOf(b.sector)),
       casasLista,
       eventos: casaEv,
@@ -251,8 +286,16 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
   for (const r of recs) {
     if (r.paths?.length > 1) alertas.push({ tipo: 'Archivo repetido', texto: `${r.nombre} está ${r.paths.length} veces en los ZIP (mismo contenido). Se cuenta una vez.`, sectores: r.clas.sectores });
   }
+  // Listas que el conteo automático no pudo leer (fotos de planillas, formatos distintos).
+  const porCorregir = recs.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && r.conteo && !r.manual && !r.lectura
+    && enSector(r.clas.sectores) && enMes(mesDe(r))
+    && !esEncuesta(r)
+    && (r.conteo.paginas || []).some((p) => !p.texto && !p.duplicadaDe && !p.tabla && !p.estimado && (p.blanco ?? 1) > 0.45));
+  for (const r of porCorregir) alertas.unshift({ tipo: 'Revisar conteo', texto: `${r.nombre} (${r.clas.tema}, ${r.clas.sectores.join(' + ')}): ${r.conteo.paginas.filter((p) => !p.texto && !p.duplicadaDe && !p.tabla && !p.estimado && (p.blanco ?? 1) > 0.45).map((p) => `pág. ${p.i}`).join(', ')} parece(n) planilla pero no se pudo contar (foto inclinada o formato distinto). Se contaron ${r.conteo.total}. Escribe el número correcto en Archivos y carga → Corregir.`, sectores: r.clas.sectores, fp: r.fp });
   const pendientes = visibles.filter((e) => e.pendientes).length;
-  if (pendientes) supuestos.add(`${pendientes} jornada(s) con planillas sin leer: sus asistentes aún no suman.`);
+  if (pendientes) supuestos.add(`${pendientes} jornada(s) con listas sin contar porque su ZIP no está cargado en esta sesión: vuelve a cargar los ZIP una vez y se cuentan solas.`);
+  if (visibles.some((e) => /Encuesta iconogr/.test(e.tema) && e.auto)) supuestos.add('Encuesta iconográfica: cada hoja escaneada es una persona encuestada.');
+  if (visibles.some((e) => e.auto)) supuestos.add('Asistentes contados automáticamente: filas con nombre o documento escritos en cada lista (validado contra conteo manual: 257 de 258 filas en las actas de julio de 7 de Abril). Una misma persona en dos jornadas suma dos asistencias.');
   supuestos.add('Las capturas de WhatsApp de los canales de difusión son convocatorias, no evidencia de ejecución (regla G7).');
   supuestos.add('Una jornada es sector + actividad + fecha: varios PDF de la misma fecha son una sola jornada.');
 
@@ -263,6 +306,8 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
     temas, sectores, meses, capacitacion, soportes, capturasPorMes, fotosPorTema,
     alertas: alertas.filter((a) => enSector(a.sectores)),
     supuestos: [...supuestos],
+    porCorregir: porCorregir.map((r) => r.fp),
+    hayLecturaIA: recs.some((r) => r.lectura?.paginas?.some((p) => p.fuente === 'ia')),
     resumenArchivos: {
       total: recs.length,
       leidos: recs.filter((r) => r.estado === 'leido').length,

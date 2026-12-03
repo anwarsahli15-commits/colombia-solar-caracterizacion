@@ -3,7 +3,7 @@ import { Bloque, fmt, fechaCorta, enmascarar } from '../ui.jsx';
 import { cargarFuentes, porLeer, leerArchivos, guardarManual, hayContenido } from '../lib/procesar.js';
 import { abrirSesion, cerrarSesion } from '../lib/servidor.js';
 import { ROLES_EVIDENCIA } from '../lib/classify.js';
-import { fechaFinal } from '../lib/modelo.js';
+import { fechaFinal, totalConteo } from '../lib/modelo.js';
 import * as db from '../lib/db.js';
 
 const ESTADO_CHIP = { leido: 'ok', parcial: 'aviso', error: 'error', clasificado: '' };
@@ -16,7 +16,7 @@ function descargar(nombre, contenido, tipo) {
 }
 const csv = (filas) => '﻿' + filas.map((f) => f.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
 
-export default function Archivos({ registros, recargar, sesion, setSesion, m }) {
+export default function Archivos({ registros, recargar, sesion, setSesion, m, conteo, contarPendientes }) {
   const [arrastre, setArrastre] = useState(false);
   const [carga, setCarga] = useState(null);
   const [lectura, setLectura] = useState(null);
@@ -24,13 +24,14 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m }) 
   const [clave, setClave] = useState('');
   const [msg, setMsg] = useState(null);
   const [alcance, setAlcance] = useState('casa');
-  const [filtro, setFiltro] = useState({ q: '', estado: 'evidencia' });
+  const [filtro, setFiltro] = useState({ q: '', estado: /revisar=1/.test(window.location.hash) ? 'revisar' : 'evidencia' });
   const [verRec, setVerRec] = useState(null);
   const cancelar = useRef(false);
   const dlg = useRef(null);
 
   const candidatos = useMemo(() => porLeer(registros, alcance), [registros, alcance, carga]);
   const sinContenido = registros.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && /\.pdf$/i.test(r.nombre) && r.estado !== 'leido' && !hayContenido(r.fp)).length;
+  const sinContar = registros.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && /\.pdf$/i.test(r.nombre) && !r.conteo && !r.manual && !r.lectura).length;
 
   async function procesar(files) {
     if (!files.length || ocupado) return;
@@ -39,6 +40,7 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m }) 
       const r = await cargarFuentes(files, { onProgreso: (p) => setCarga({ ...p, enCurso: true }), cancelado: () => cancelar.current });
       setCarga({ ...r, enCurso: false });
       await recargar();
+      contarPendientes(); // cuenta solo los asistentes de las listas nuevas
     } catch (e) {
       setMsg({ tipo: 'error', texto: `No se pudo procesar: ${e.message}` });
     } finally { setOcupado(false); }
@@ -70,9 +72,10 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m }) 
       if (filtro.estado === 'sinleer' && !(ROLES_EVIDENCIA.has(r.clas.rol) && r.estado !== 'leido')) return false;
       if (filtro.estado === 'leidos' && r.estado !== 'leido') return false;
       if (filtro.estado === 'repetidos' && r.paths.length < 2) return false;
+      if (filtro.estado === 'revisar' && !m.porCorregir.includes(r.fp)) return false;
       return !q || `${r.paths.join(' ')} ${r.clas.tema} ${r.clas.sectores.join(' ')}`.toLowerCase().includes(q);
     }).sort((a, b) => a.paths[0].localeCompare(b.paths[0]));
-  }, [registros, filtro]);
+  }, [registros, filtro, m.porCorregir]);
 
   function exportarAsistentes() {
     const filas = [['Subcomponente', 'Tema', 'Sector', 'Fecha', 'Nombre', 'Documento', 'Teléfono', 'Casa / dirección', 'Temas (n)', 'Archivo', 'Página']];
@@ -80,8 +83,8 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m }) 
     descargar('Asistentes Componente 8.csv', csv(filas), 'text/csv;charset=utf-8');
   }
   function exportarJornadas() {
-    const filas = [['Subcomponente', 'Código', 'Tema', 'Modalidad', 'Sectores', 'Fecha', 'Etiquetas', 'Filas', 'Asistencias', 'Personas únicas', 'Casas', 'Archivos', 'Estado']];
-    for (const ev of m.todosEventos) filas.push([ev.sub, ev.codigo, ev.tema, ev.modalidad || '', ev.sectores.join(' + '), ev.fecha || 'sin fecha', [...ev.etiquetas].join(', '), ev.registros, ev.asistencias, ev.personas.size, ev.casas.size, ev.archivos.map((r) => r.paths[0]).join(' | '), ev.pendientes ? 'sin leer' : 'leída']);
+    const filas = [['Subcomponente', 'Código', 'Tema', 'Modalidad', 'Sectores', 'Fecha', 'Etiquetas', 'Filas', 'Asistentes', 'Personas únicas (IA)', 'Casas (IA)', 'Archivos', 'Estado']];
+    for (const ev of m.todosEventos) filas.push([ev.sub, ev.codigo, ev.tema, ev.modalidad || '', ev.sectores.join(' + '), ev.fecha || 'sin fecha', [...ev.etiquetas].join(', '), ev.registros, ev.asistencias, ev.personas.size, ev.casas.size, ev.archivos.map((r) => r.paths[0]).join(' | '), ev.pendientes ? 'sin contar' : 'contada']);
     descargar('Jornadas Componente 8.csv', csv(filas), 'text/csv;charset=utf-8');
   }
   async function exportarRespaldo() {
@@ -129,9 +132,20 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m }) 
         )}
       </Bloque>
 
-      <Bloque titulo="2. Leer listas de asistencia" id="lectura" nota="Las planillas son escaneos escritos a mano: se leen con IA en el servidor">
-        {sesion.sinServidor && <p className="aviso-caja aviso">Esta copia no tiene servidor (/api). Funciona el conteo de jornadas; la lectura de planillas necesita el despliegue en Vercel.</p>}
-        {!sesion.sinServidor && !sesion.configurado && <p className="aviso-caja aviso">La lectura con IA no está configurada en el servidor (faltan ANTHROPIC_API_KEY, APP_ACCESS_KEY o SESSION_SECRET en Vercel). Mientras tanto puedes registrar conteos manuales en la tabla de abajo.</p>}
+      <Bloque titulo="2. Asistentes" id="conteo" nota="Se cuentan solos al cargar los ZIP, en este computador y sin costo">
+        <p className="nota">Cada lista de asistencia (actas, listados e informes) se revisa página por página: se ubica la tabla, se endereza la página si viene girada, se descarta el encabezado y se cuentan las filas con nombre o documento escritos. Las páginas escaneadas dos veces se cuentan una vez. Si un número no te cuadra, corrígelo en la tabla de abajo con “Corregir”.</p>
+        {conteo?.enCurso ? (
+          <div aria-live="polite">
+            <div className="progreso" aria-hidden="true"><span style={{ transform: `scaleX(${conteo.archivos ? conteo.hechos / conteo.archivos : 0})` }} /></div>
+            <p className="nota">Contando: {fmt(conteo.hechos)} de {fmt(conteo.archivos)} listas · {fmt(conteo.filas)} filas · {conteo.actual}</p>
+          </div>
+        ) : (
+          <p className="aviso-caja ok">{fmt(registros.filter((r) => r.conteo).length)} listas contadas · {fmt(m.total.asistencias)} asistentes en el tablero{sinContar ? ` · ${fmt(sinContar)} listas sin contar (carga su ZIP)` : ''}.</p>
+        )}
+      </Bloque>
+
+      <Bloque titulo="3. Nombres y documentos con IA (opcional)" id="lectura" nota="Solo si necesitas personas únicas, casas por número o la lista de nombres">
+        {(sesion.sinServidor || !sesion.configurado) && <p className="nota">No está activada (necesita una clave de la API de Claude en Vercel). El conteo de asistentes funciona sin ella.</p>}
         {sesion.configurado && !sesion.sesion && (
           <form onSubmit={entrar} className="btn-fila" style={{ alignItems: 'flex-end' }}>
             <input type="text" name="username" autoComplete="username" value="tablero-componente-8" readOnly hidden />
@@ -169,7 +183,7 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m }) 
         )}
       </Bloque>
 
-      <Bloque titulo="3. Archivos registrados" id="registro" nota={`${fmt(registros.length)} archivos únicos · ${fmt(m.resumenArchivos.leidos)} leídos`}
+      <Bloque titulo="4. Archivos registrados" id="registro" nota={`${fmt(registros.length)} archivos únicos · ${fmt(m.resumenArchivos.leidos)} leídos`}
         acciones={<div className="btn-fila">
           <button className="btn sec" type="button" onClick={exportarJornadas} disabled={!registros.length}>Exportar jornadas (CSV)</button>
           <button className="btn sec" type="button" onClick={exportarAsistentes} disabled={!registros.length}>Exportar asistentes (CSV)</button>
@@ -181,6 +195,7 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m }) 
           <label className="campo">Mostrar
             <select value={filtro.estado} onChange={(e) => setFiltro({ ...filtro, estado: e.target.value })}>
               <option value="evidencia">Evidencias (actas, listados, informes)</option>
+              <option value="revisar">Para revisar conteo ({m.porCorregir.length})</option>
               <option value="sinleer">Evidencias sin leer</option>
               <option value="leidos">Leídos</option>
               <option value="repetidos">Repetidos en varias carpetas</option>
@@ -190,10 +205,11 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m }) 
         </div>
         <div className="tabla-caja" style={{ maxHeight: 560, overflowY: 'auto' }}>
           <table>
-            <thead><tr><th>Archivo</th><th>Sub.</th><th>Tema</th><th>Sector</th><th>Fecha</th><th>Tipo</th><th>Estado</th><th className="n">Filas</th><th>Acción</th></tr></thead>
+            <thead><tr><th>Archivo</th><th>Sub.</th><th>Tema</th><th>Sector</th><th>Fecha</th><th>Tipo</th><th>Estado</th><th className="n">Asistentes</th><th>Corregir</th></tr></thead>
             <tbody>
               {visibles.slice(0, 600).map((r) => {
                 const filas = r.lectura?.paginas?.reduce((n, p) => n + (p.filas?.length || 0), 0);
+                const evid = ROLES_EVIDENCIA.has(r.clas.rol);
                 return (
                   <tr key={r.fp}>
                     <td title={r.paths.join('\n')} style={{ maxWidth: 320 }}>{r.nombre}{r.paths.length > 1 && <span className="chip aviso">×{r.paths.length}</span>}</td>
@@ -203,16 +219,16 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m }) 
                     <td className="num">{fechaCorta(fechaFinal(r))}</td>
                     <td>{r.clas.rol}</td>
                     <td><span className={`chip ${ESTADO_CHIP[r.estado] || ''}`}>{r.estado}</span></td>
-                    <td className="n">{r.lectura ? fmt(filas) : r.manual ? `${fmt(r.manual.registros)} (manual)` : '—'}</td>
+                    <td className="n">{r.manual ? `${fmt(r.manual.registros)} (corregido)` : r.lectura ? fmt(filas) : r.conteo ? fmt(totalConteo(r)) : evid && /\.pdf$/i.test(r.nombre) ? 'sin contar' : '—'}</td>
                     <td>
-                      {r.lectura ? <button className="btn sec" type="button" onClick={() => abrir(r)}>Ver lectura</button>
-                        : ROLES_EVIDENCIA.has(r.clas.rol) ? (
-                          <form className="btn-fila" onSubmit={async (e) => { e.preventDefault(); await guardarManual(r, e.currentTarget.elements.n.value); await recargar(); }}>
-                            <label className="sr" htmlFor={`m-${r.fp}`}>Conteo manual de filas</label>
-                            <input id={`m-${r.fp}`} name="n" type="number" min="0" defaultValue={r.manual?.registros ?? ''} placeholder="filas" />
-                            <button className="btn sec" type="submit">Guardar</button>
-                          </form>
-                        ) : null}
+                      {evid ? (
+                        <form className="btn-fila" onSubmit={async (e) => { e.preventDefault(); const v = e.currentTarget.elements.n.value; if (v === '') { await guardarManual(r, null); } else { await guardarManual(r, v); } await recargar(); }}>
+                          <label className="sr" htmlFor={`m-${r.fp}`}>Corregir número de asistentes de {r.nombre}</label>
+                          <input id={`m-${r.fp}`} name="n" type="number" min="0" defaultValue={r.manual?.registros ?? ''} placeholder={r.conteo ? String(totalConteo(r)) : 'filas'} />
+                          <button className="btn sec" type="submit">Guardar</button>
+                          {r.lectura && <button className="btn sec" type="button" onClick={() => abrir(r)}>Ver lectura</button>}
+                        </form>
+                      ) : null}
                     </td>
                   </tr>
                 );

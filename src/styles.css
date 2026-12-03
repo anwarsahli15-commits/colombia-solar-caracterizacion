@@ -114,7 +114,7 @@ main { max-width: 1320px; margin: 0 auto; padding: var(--e5) var(--e6) var(--e7)
 @keyframes subir { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 
 /* Tablas */
-.tabla-caja { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+.tabla-caja { position: relative; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
 th { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); background: var(--surface-2); position: sticky; top: 0; }
@@ -193,3 +193,5 @@ main:focus { outline: none; }
 .col.btn-col[aria-pressed='true'] .v { color: var(--accion); text-decoration: underline; text-underline-offset: 3px; }
 .col.btn-col[aria-pressed='false'] .pila { opacity: .35; }
 @media (max-width: 720px) { .mes-sel { margin-left: 0; } .soportes { margin-left: 0; } }
+label.btn { position: relative; }
+.zona-carga { position: relative; }

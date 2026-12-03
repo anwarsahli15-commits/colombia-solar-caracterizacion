@@ -7,8 +7,7 @@ export default function SubVista({ m, sub, elegirMes }) {
   const a = m.porSub[sub];
   const temas = m.temas.filter((t) => t.sub === sub);
   const eventos = m.eventos.filter((e) => e.sub === sub);
-  const hay = a.registros > 0;
-  const meses = m.meses.map((x) => ({ mes: x.mes, total: x[sub], [sub]: x[sub] })).filter((x) => x.total);
+    const meses = m.meses.map((x) => ({ mes: x.mes, total: x[sub], [sub]: x[sub] })).filter((x) => x.total);
   const capturas = Object.entries(m.capturasPorMes).sort().map(([k, v]) => ({ k: mesCorto(k), v, color: 'var(--azul-03)' }));
   const mesas = temas.find((t) => t.tema === 'Tu mesa de ayuda');
 
@@ -16,14 +15,15 @@ export default function SubVista({ m, sub, elegirMes }) {
     <>
       <section className="rejilla" aria-label={`Totales ${sub}`}>
         <Kpi oscuro titulo={`${sub} ${NOMBRE_SUB[sub]} · jornadas`} valor={a.jornadas} origen="encontrado" nota={`Suma de ${temas.length} temas`} />
-        <Kpi titulo="Asistencias" valor={a.asistencias} pendiente={!hay} origen="calculado" nota={hay ? `${a.registros.toLocaleString('es-CO')} filas diligenciadas` : 'Se calculan al leer las planillas'} />
-        <Kpi titulo="Personas únicas" valor={a.personas} pendiente={!hay} origen="calculado" nota="Una persona en varias jornadas cuenta una vez" />
-        <Kpi titulo="Casas únicas" valor={a.casas} pendiente={!hay} origen="calculado" nota="Socialización o divulgación repetida a la misma casa cuenta una vez" />
+        <Kpi titulo="Asistentes" valor={a.asistencias} origen="calculado" nota={`${a.registros.toLocaleString('es-CO')} filas diligenciadas en las listas`} />
+        {m.hayLecturaIA && <Kpi titulo="Personas únicas" valor={a.personas} origen="calculado" nota="Con nombres leídos: una persona en varias jornadas cuenta una vez" />}
+        {m.hayLecturaIA && <Kpi titulo="Casas únicas" valor={a.casas} origen="calculado" nota="Con direcciones leídas: la misma casa cuenta una vez" />}
       </section>
 
       <Bloque titulo="Discriminado por tema" id={`temas-${sub}`} nota="Jornada = sector + tema + fecha">
-        <BarrasSimples filas={temas.map((t) => ({ k: t.tema, v: t.jornadas, color: COLOR_SUB[sub] }))} />
-        <TablaTemas temas={temas} />
+        <BarrasSimples filas={temas.map((t) => ({ k: t.tema, v: t.asistencias, color: COLOR_SUB[sub] }))} />
+        <p className="nota">Barras: asistentes por tema. La tabla trae jornadas y asistentes.</p>
+        <TablaTemas temas={temas} conCasas={m.hayLecturaIA} conPersonas={m.hayLecturaIA} />
       </Bloque>
 
       {sub === '8.3' && (

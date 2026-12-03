@@ -3,6 +3,7 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { detectFecha, norm } from './classify.js';
+import { contarFilasPagina } from './conteo.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -97,4 +98,55 @@ function miniatura(canvas) {
   c.height = Math.round(canvas.height * k);
   c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.6);
+}
+
+// Conteo automático (sin IA): cuenta filas diligenciadas de cada página escaneada.
+const LADO_CONTEO = 1400;
+
+export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
+  const datos = new Uint8Array(await blob.arrayBuffer());
+  const tarea = pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: '/pdfjs/wasm/', useWasm: true });
+  const doc = await tarea.promise;
+  const numPaginas = doc.numPages;
+  const paginas = [];
+  const hashes = [];
+  let fechaContenido = null;
+  try {
+    for (let i = 1; i <= numPaginas; i++) {
+      if (cancelado?.()) break;
+      const page = await doc.getPage(i);
+      const tc = await page.getTextContent();
+      const texto = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+      if (texto.length > 250) {
+        const f = fechaDeTexto(texto);
+        if (f && !fechaContenido) fechaContenido = f;
+        paginas.push({ i, texto: true, filas: 0 });
+        page.cleanup();
+        continue;
+      }
+      const v1 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: Math.min(3, LADO_CONTEO / Math.max(v1.width, v1.height)) });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(vp.width);
+      canvas.height = Math.round(vp.height);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, canvas, viewport: vp }).promise;
+      const hash = dHash(canvas);
+      const previa = hashes.findIndex((h) => distancia(h, hash) <= 3);
+      hashes.push(hash);
+      if (previa >= 0) {
+        paginas.push({ i, duplicadaDe: previa + 1, filas: 0 });
+      } else {
+        const r = contarFilasPagina(ctx.getImageData(0, 0, canvas.width, canvas.height), { renglones });
+        paginas.push({ i, filas: r.filas, tabla: r.tabla, estimado: !!r.estimado, filasImpresas: r.filasImpresas || 0, giro: r.giro || 0, blanco: Math.round((r.blanco || 0) * 100) / 100 });
+      }
+      canvas.width = 0; canvas.height = 0;
+      page.cleanup();
+    }
+  } finally {
+    await tarea.destroy();
+  }
+  return { numPaginas, paginas, total: paginas.reduce((n, p) => n + p.filas, 0), fechaContenido };
 }

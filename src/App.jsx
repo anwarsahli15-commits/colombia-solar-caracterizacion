@@ -31,6 +31,8 @@ export default function App() {
   const [registros, setRegistros] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [sesion, setSesion] = useState({ configurado: false, sesion: false });
+  const [conteo, setConteo] = useState(null);
+  const contando = React.useRef(false);
 
   const recargar = useCallback(async () => setRegistros(await db.todosActualizados()), []);
   useEffect(() => {
@@ -39,6 +41,30 @@ export default function App() {
     const f = () => setNav(leerHash());
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
+  }, [recargar]);
+
+  // Cuenta los asistentes de las listas cargadas que aún no tienen conteo. Corre en segundo plano
+  // y el tablero se actualiza cada 10 listas.
+  const contarPendientes = useCallback(async () => {
+    if (contando.current) return;
+    contando.current = true;
+    try {
+      const { porContar, contarArchivos } = await import('./lib/procesar.js');
+      const lista = porContar(await db.todos());
+      if (!lista.length) return;
+      setConteo({ enCurso: true, hechos: 0, archivos: lista.length, filas: 0, actual: '' });
+      let ultimo = 0;
+      await contarArchivos(lista, {
+        onProgreso: (p) => {
+          setConteo({ ...p, enCurso: true });
+          if (p.hechos - ultimo >= 10) { ultimo = p.hechos; recargar(); }
+        },
+      });
+      setConteo((c) => ({ ...c, enCurso: false }));
+      await recargar();
+    } finally {
+      contando.current = false;
+    }
   }, [recargar]);
 
   const consulta = (sector, mes) => {
@@ -97,6 +123,12 @@ export default function App() {
           </div>
         )}
 
+        {conteo?.enCurso && nav.tab !== 'archivos' && (
+          <div className="aviso-caja info" role="status">
+            Contando asistentes: {conteo.hechos} de {conteo.archivos} listas · {conteo.filas.toLocaleString('es-CO')} filas hasta ahora. Los números se actualizan solos.
+            <span className="progreso" style={{ display: 'block', marginTop: 8 }}><span style={{ transform: `scaleX(${conteo.archivos ? conteo.hechos / conteo.archivos : 0})` }} /></span>
+          </div>
+        )}
         {nav.tab !== 'archivos' && !vacio && !cargando && (
           <div className="fila-filtros">
             <span className="nota">Viendo: <strong>{nav.sector === 'Todos' ? 'todos los sectores' : nav.sector}</strong> · <strong>{mesLargo(nav.mes)}</strong></span>
@@ -121,7 +153,7 @@ export default function App() {
         {!cargando && !vacio && nav.tab === 'sectores' && <Sectores m={m} elegir={(s) => ir('resumen', s)} />}
         {!cargando && nav.tab === 'archivos' && (
           <Suspense fallback={<p className="nota">Cargando herramientas de lectura…</p>}>
-            <Archivos registros={registros} recargar={recargar} sesion={sesion} setSesion={setSesion} m={m} />
+            <Archivos registros={registros} recargar={recargar} sesion={sesion} setSesion={setSesion} m={m} conteo={conteo} contarPendientes={contarPendientes} />
           </Suspense>
         )}
       </main>
