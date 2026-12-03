@@ -27,7 +27,7 @@ export async function leerPagina(b64, contexto) {
     const r = await pedir('/api/leer', { method: 'POST', body: JSON.stringify({ imagen: b64, contexto }) });
     if (r.ok) return r.data;
     ultimo = r;
-    if (r.status === 401 || r.status === 400 || r.status === 503) break;
+    if ([400, 401, 402, 503].includes(r.status)) break;
     await espera(2000 * 2 ** intento);
   }
   const e = new Error(ultimo?.data?.error || 'No se pudo leer la página.');

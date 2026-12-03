@@ -87,7 +87,7 @@ function fechaMasComun(fechas) {
   return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 }
 
-export async function leerArchivos(lista, { onProgreso, cancelado, concurrencia = 2 } = {}) {
+export async function leerArchivos(lista, { onProgreso, cancelado, concurrencia = 6 } = {}) {
   const estado = { archivos: lista.length, hechos: 0, paginas: 0, paginasIA: 0, errores: 0, tokens: { entrada: 0, salida: 0 } };
   for (const rec of lista) {
     if (cancelado?.()) break;
@@ -111,7 +111,7 @@ export async function leerArchivos(lista, { onProgreso, cancelado, concurrencia 
             estado.tokens.salida += r.uso?.salida || 0;
             paginas.push({ i: p.i, fuente: 'ia', miniatura: p.miniatura, ...r.pagina });
           } catch (e) {
-            if (e.status === 401) throw e;
+            if (e.status === 401 || e.status === 402) { cola.length = 0; throw e; }
             estado.errores++;
             paginas.push({ i: p.i, fuente: 'error', error: e.message, miniatura: p.miniatura, filas: [] });
           }
@@ -134,7 +134,7 @@ export async function leerArchivos(lista, { onProgreso, cancelado, concurrencia 
     } catch (e) {
       error = e;
       await db.guardar({ ...rec, estado: 'error', error: e.message });
-      if (e.status === 401) { onProgreso?.({ ...estado, actual: 'Sesión vencida' }); throw e; }
+      if (e.status === 401 || e.status === 402) { onProgreso?.({ ...estado, actual: e.status === 401 ? 'Sesión vencida' : 'Lectura detenida' }); throw e; }
     }
     estado.hechos++;
     onProgreso?.({ ...estado, actual: error ? `Error en ${rec.nombre}` : rec.nombre });

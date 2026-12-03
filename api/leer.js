@@ -103,8 +103,13 @@ export default async function handler(req, res) {
       }),
     });
     if (!r.ok) {
-      console.error('anthropic', r.status, (await r.text()).slice(0, 300));
-      return json(res, 502, { error: r.status === 429 ? 'La API de IA está saturada; se reintentará.' : 'No se pudo leer la página.' });
+      const cuerpo = (await r.text()).slice(0, 300);
+      console.error('anthropic', r.status, cuerpo);
+      // Errores que no se arreglan reintentando: se avisan de una vez y el navegador detiene la lectura.
+      if (/credit balance/i.test(cuerpo)) return json(res, 402, { error: 'La cuenta de la API de Anthropic no tiene saldo. Recarga créditos en console.anthropic.com (Plans & Billing) y vuelve a leer.' });
+      if (r.status === 401 || r.status === 403) return json(res, 402, { error: 'La clave ANTHROPIC_API_KEY configurada en Vercel no es válida o no tiene permiso.' });
+      if (r.status === 400 || r.status === 404) return json(res, 400, { error: 'La API rechazó la página (imagen o modelo no válido).' });
+      return json(res, 502, { error: r.status === 429 || r.status === 529 ? 'La API de IA está saturada; se reintentará.' : 'No se pudo leer la página.' });
     }
     const data = await r.json();
     const texto = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
