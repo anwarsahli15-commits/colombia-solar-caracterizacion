@@ -23,7 +23,7 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
   const [ocupado, setOcupado] = useState(false);
   const [clave, setClave] = useState('');
   const [msg, setMsg] = useState(null);
-  const [alcance, setAlcance] = useState('casa');
+  const [alcance, setAlcance] = useState('todos');
   const [filtro, setFiltro] = useState({ q: '', estado: /revisar=1/.test(window.location.hash) ? 'revisar' : 'evidencia' });
   const [verRec, setVerRec] = useState(null);
   const cancelar = useRef(false);
@@ -144,8 +144,9 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
         )}
       </Bloque>
 
-      <Bloque titulo="3. Nombres y documentos con IA (opcional)" id="lectura" nota="Solo si necesitas personas únicas, casas por número o la lista de nombres">
-        {(sesion.sinServidor || !sesion.configurado) && <p className="nota">No está activada (necesita una clave de la API de Claude en Vercel). El conteo de asistentes funciona sin ella.</p>}
+      <Bloque titulo="3. Leer nombres: personas repetidas y números de casa" id="lectura" nota="Lee nombre, documento y casa de cada fila con IA">
+        <p className="nota">Con los nombres leídos, el tablero no cuenta dos veces a una persona que aparece repetida en la misma lista; en casa a casa cuenta cada casa una sola vez (aunque la visiten en otra jornada) y deja marcadas las casas sin número para que escribas el número en 8.2 Capacitación.</p>
+        {(sesion.sinServidor || !sesion.configurado) && <p className="aviso-caja aviso">Falta activarla: necesita la clave de la API de Claude en Vercel (variables ANTHROPIC_API_KEY, APP_ACCESS_KEY y SESSION_SECRET). Mientras tanto los asistentes se cuentan por filas, sin detectar repetidos.</p>}
         {sesion.configurado && !sesion.sesion && (
           <form onSubmit={entrar} className="btn-fila" style={{ alignItems: 'flex-end' }}>
             <input type="text" name="username" autoComplete="username" value="tablero-componente-8" readOnly hidden />

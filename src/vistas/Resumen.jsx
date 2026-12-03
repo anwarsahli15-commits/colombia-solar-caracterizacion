@@ -38,6 +38,7 @@ export default function Resumen({ m, ir, elegirMes }) {
               { l: 'capacitaciones (casas × temas)', n: cc.capacitaciones },
               { l: 'asistentes', n: cc.asistencias },
             ]} />
+            {cc.sinNumero > 0 && <p className="nota"><a href="#/capacitacion">{cc.sinNumero} casa(s) sin número: escribirlo</a></p>}
           </div>
           <div className="panel-grupal">
             <h3>Grupales (por tema, en salón)</h3>

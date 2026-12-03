@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import * as db from '../lib/db.js';
 import { Kpi, Bloque, Mini, fmt, fechaCorta } from '../ui.jsx';
 import { TEMAS_CAP } from '../lib/modelo.js';
 import { TablaTemas, ListaJornadas } from './Jornadas.jsx';
 
 const NOMBRE_TEMA = Object.fromEntries(TEMAS_CAP);
 
-export default function Capacitacion({ m }) {
+export default function Capacitacion({ m, recargar }) {
   const cc = m.capacitacion.casa;
   const leido = true;
   const conNombres = cc.casasLista.length > 0;
@@ -23,7 +24,7 @@ export default function Capacitacion({ m }) {
       <section className="rejilla" aria-label="Capacitación casa a casa">
         <Kpi oscuro titulo="Capacitaciones casa a casa" valor={cc.capacitaciones} pendiente={!leido} origen="calculado"
           nota="Suma de temas recibidos por cada casa (máximo 4 por casa)" />
-        <Kpi titulo="Casas capacitadas" valor={cc.casas} origen="calculado" nota={`${fmt(cc.completas)} con los 4 temas`} />
+        <Kpi titulo="Casas capacitadas" valor={cc.casas} origen="calculado" nota={cc.sinNumero ? `${fmt(cc.sinNumero)} sin número de casa (pendiente escribirlo)` : `${fmt(cc.completas)} con los 4 temas`} />
         <Kpi titulo="Jornadas casa a casa" valor={cc.jornadas} origen="encontrado" nota="Sector + fecha con listado de asistencia" />
         <Kpi titulo="Asistentes casa a casa" valor={cc.asistencias} origen="calculado" nota={`${fmt(cc.registros)} filas; las planillas por parejas de temas se cuentan una vez`} />
       </section>
@@ -48,6 +49,38 @@ export default function Capacitacion({ m }) {
             </tbody>
           </table>
         </div>
+      </Bloque>
+
+      <Bloque titulo="Casas sin número de casa" id="cc-sin" nota="Se cuentan como casa capacitada; escribe el número para completar el registro">
+        {conNombres ? (
+          cc.casasLista.filter((c) => c.sinNumero).length ? (
+            <div className="tabla-caja" style={{ maxHeight: 420, overflowY: 'auto' }}>
+              <table>
+                <thead><tr><th>Sector</th><th>Persona</th><th>Documento</th><th>Fecha</th><th>Lista · pág.</th><th>Número de casa</th></tr></thead>
+                <tbody>
+                  {cc.casasLista.filter((c) => c.sinNumero).flatMap((c) => c.refs.map((ref) => (
+                    <tr key={`${ref.fp}-${ref.pagina}-${ref.j}`}>
+                      <td>{c.sector}</td>
+                      <td>{ref.nombre || '—'}</td>
+                      <td className="num">{ref.documento ? `••••${ref.documento.slice(-4)}` : '—'}</td>
+                      <td className="num">{c.fechas.map(fechaCorta).join(', ')}</td>
+                      <td className="nota">{ref.archivo} · {ref.pagina}</td>
+                      <td>
+                        <form className="btn-fila" onSubmit={async (e) => { e.preventDefault(); await db.corregirCasa(ref.fp, ref.pagina, ref.j, e.currentTarget.elements.casa.value); await recargar(); }}>
+                          <label className="sr" htmlFor={`casa-${ref.fp}-${ref.pagina}-${ref.j}`}>Número de casa de {ref.nombre || 'esta fila'}</label>
+                          <input id={`casa-${ref.fp}-${ref.pagina}-${ref.j}`} name="casa" type="text" inputMode="numeric" placeholder="Ej. 104" style={{ width: 110 }} required />
+                          <button className="btn sec" type="submit">Guardar</button>
+                        </form>
+                      </td>
+                    </tr>
+                  )))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="aviso-caja ok">Todas las casas leídas tienen número.</p>
+        ) : (
+          <p className="aviso-caja aviso">Sin leer los nombres, el tablero cuenta {fmt(cc.casasEstimadas)} casas por filas diligenciadas, pero no puede saber cuáles traen número de casa ni si una casa se repitió en otra jornada. Para eso hay que leer las listas en “Archivos y carga” → “Nombres y documentos con IA”.</p>
+        )}
       </Bloque>
 
       <Bloque titulo="Casas capacitadas" id="cc-casas" nota="Una fila por casa; los temas se unen entre planillas y fechas">

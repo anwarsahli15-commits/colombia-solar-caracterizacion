@@ -98,8 +98,18 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
   }
 
   // 2. Asistencia de cada jornada.
-  for (const ev of eventos.values()) {
+  // Casa a casa: una casa (o persona) se capacita una sola vez, porque cada visita cubre los 4 temas.
+  // Se recorren las jornadas por fecha para saber cuál fue la primera visita.
+  const casasVisitadas = new Map(); // clave casa -> jornada
+  const personasCasa = new Map(); // clave persona -> jornada
+  const ordenados = [...eventos.values()].sort((x, y) => (x.fecha || '9').localeCompare(y.fecha || '9'));
+  for (const ev of ordenados) {
     const vistos = new Map();
+    ev.repetidas = []; // misma persona dos veces en la misma jornada
+    ev.yaCapacitadas = []; // casa a casa: casa o persona ya capacitada en otra jornada
+    ev.sinNumero = 0;
+    ev.anonimas = 0;
+    const sector = ev.sectores[0];
     for (const r of ev.archivos) {
       if (r.lectura?.paginas) {
         for (const p of r.lectura.paginas) {
@@ -110,27 +120,56 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
             temas = TEMAS_CAP.map(([k]) => k);
             supuestos.add('Planillas casa a casa sin temas legibles: se asumen los 4 temas (regla de la guía, sección 6.2).');
           }
-          for (const f of p.filas || []) {
+          (p.filas || []).forEach((f, j) => {
             ev.registros += 1;
             const kp = clavePersona(f);
-            if (kp) {
-              if (vistos.has(kp)) {
-                // En casa a casa hay planillas por parejas de temas: misma persona, mismo día = una vez.
-                if (!(ev.modalidad === 'casa' && vistos.get(kp).pagina !== `${r.fp}#${p.i}`))
-                  ev.duplicados.push(f.nombre || f.documento);
-              } else vistos.set(kp, { pagina: `${r.fp}#${p.i}` });
-              ev.personas.add(kp);
+            const pagina = `${r.fp}#${p.i}`;
+            const fila = { nombre: f.nombre, documento: f.documento, casa: f.casa, telefono: f.telefono, temas, archivo: r.nombre, pagina: p.i, fp: r.fp, j };
+            if (kp && vistos.has(kp)) {
+              const previo = vistos.get(kp);
+              // Planillas por parejas (casa a casa): la misma persona en otra planilla del mismo día completa temas.
+              if (ev.modalidad === 'casa' && previo.pagina !== pagina) {
+                if (previo.kc && ev.casas.has(previo.kc)) temas.forEach((t) => ev.casas.get(previo.kc).temas.add(t));
+                ev.filas.push({ ...fila, estado: 'otra planilla del mismo día' });
+              } else {
+                ev.repetidas.push(f.nombre || f.documento);
+                ev.filas.push({ ...fila, estado: 'repetida en la misma lista' });
+              }
+              return;
             }
-            const sector = ev.sectores[0];
-            const kc = claveCasa(f.casa, sector);
-            if (kc) {
-              if (!ev.casas.has(kc)) ev.casas.set(kc, { temas: new Set(), personas: new Set(), texto: f.casa });
+            const info = { pagina, kc: null };
+            if (kp) vistos.set(kp, info);
+            let cuenta = true;
+            if (ev.modalidad === 'casa') {
+              const corregida = r.casasCorregidas?.[`${p.i}-${j}`];
+              const texto = corregida ?? f.casa;
+              let kc = claveCasa(texto, sector);
+              const sinNumero = !kc;
+              if (!kc) kc = `${sector}:SIN:${kp || `${pagina}#${j}`}`;
+              info.kc = kc;
+              const previa = casasVisitadas.get(kc) || (kp && personasCasa.get(kp));
+              if (previa && previa !== ev.key) {
+                ev.yaCapacitadas.push(`${f.nombre || f.documento || 'sin nombre'}${sinNumero ? '' : ` (casa ${kc.split(':')[1]})`}`);
+                ev.filas.push({ ...fila, estado: 'casa ya capacitada en otra jornada' });
+                return;
+              }
+              casasVisitadas.set(kc, ev.key);
+              if (kp) personasCasa.set(kp, ev.key);
+              if (!ev.casas.has(kc)) ev.casas.set(kc, { temas: new Set(), personas: new Set(), texto, sinNumero, refs: [] });
               const casa = ev.casas.get(kc);
               temas.forEach((t) => casa.temas.add(t));
               if (f.nombre) casa.personas.add(f.nombre);
+              if (sinNumero) { ev.sinNumero += 1; casa.refs.push({ fp: r.fp, pagina: p.i, j, nombre: f.nombre, documento: f.documento, archivo: r.nombre }); }
+            } else {
+              const kc = claveCasa(f.casa, sector);
+              if (kc) {
+                if (!ev.casas.has(kc)) ev.casas.set(kc, { temas: new Set(), personas: new Set(), texto: f.casa, refs: [] });
+                if (f.nombre) ev.casas.get(kc).personas.add(f.nombre);
+              }
             }
-            ev.filas.push({ nombre: f.nombre, documento: f.documento, casa: f.casa, telefono: f.telefono, temas, archivo: r.nombre, pagina: p.i });
-          }
+            if (cuenta) { if (kp) ev.personas.add(kp); else ev.anonimas += 1; }
+            ev.filas.push(fila);
+          });
         }
       } else if (r.manual?.registros >= 0 && r.manual.registros !== undefined) {
         ev.registros += r.manual.registros;
@@ -147,10 +186,11 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
     ev.pareja = ev.modalidad === 'casa' && DIAS_PAREJAS.includes(`${ev.sectores[0]}|${ev.fecha}`);
     const autoAjustado = ev.pareja ? Math.ceil(ev.auto / 2) : ev.auto;
     if (ev.pareja && ev.auto) supuestos.add(`Días de planillas por parejas de temas (${DIAS_PAREJAS.map((d) => d.replace('|', ' ')).join(', ')}): en el conteo automático las filas se dividen entre 2 porque las mismas personas firman las dos planillas (guía 5.4).`);
-    ev.asistencias = ev.personas.size + ev.manual + autoAjustado;
+    ev.asistencias = ev.personas.size + ev.anonimas + ev.manual + autoAjustado;
     ev.casasEstimadas = ev.modalidad === 'casa' ? ev.manual + autoAjustado : 0;
     ev.leida = ev.pendientes === 0;
-    if (ev.duplicados.length) alertas.push({ tipo: 'Duplicado', texto: `${ev.tema} ${ev.fecha || ''} (${ev.sectores.join(' + ')}): ${ev.duplicados.length} persona(s) aparecen dos veces el mismo día; se cuentan una vez (${ev.duplicados.slice(0, 3).join(', ')}).`, sectores: ev.sectores });
+    if (ev.repetidas.length) alertas.push({ tipo: 'Repetida en la lista', texto: `${ev.tema} ${ev.fecha || ''} (${ev.sectores.join(' + ')}): ${ev.repetidas.length} persona(s) aparecen dos veces en la misma lista; se cuentan una vez (${ev.repetidas.slice(0, 4).join(', ')}).`, sectores: ev.sectores });
+    if (ev.yaCapacitadas.length) alertas.push({ tipo: 'Casa ya capacitada', texto: `${ev.tema} ${ev.fecha || ''} (${ev.sectores.join(' + ')}): ${ev.yaCapacitadas.length} registro(s) de casas o personas que ya habían recibido la capacitación casa a casa; no se vuelven a contar (${ev.yaCapacitadas.slice(0, 4).join(', ')}).`, sectores: ev.sectores });
   }
 
   const lista = [...eventos.values()].sort((a, b) => (a.fecha || '9').localeCompare(b.fecha || '9'));
@@ -208,8 +248,9 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
   const casasCap = new Map();
   for (const ev of casaEv) {
     for (const [kc, c] of ev.casas) {
-      if (!casasCap.has(kc)) casasCap.set(kc, { clave: kc, sector: kc.split(':')[0], casa: kc.split(':')[1], texto: c.texto, temas: new Set(), fechas: new Set(), personas: new Set() });
+      if (!casasCap.has(kc)) casasCap.set(kc, { clave: kc, sector: kc.split(':')[0], casa: c.sinNumero ? 'sin número' : kc.split(':')[1], sinNumero: !!c.sinNumero, refs: [], texto: c.texto, temas: new Set(), fechas: new Set(), personas: new Set() });
       const x = casasCap.get(kc);
+      x.refs.push(...(c.refs || []));
       c.temas.forEach((t) => x.temas.add(t));
       if (ev.fecha) x.fechas.add(ev.fecha);
       c.personas.forEach((p) => x.personas.add(p));
@@ -235,9 +276,9 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
     casaPorSector[s].completas += ev.casasEstimadas;
     casaPorSector[s].asistencias = (casaPorSector[s].asistencias || 0) + ev.asistencias;
   }
-  const casaSinCasa = casaEv.reduce((n, ev) => n + ev.filas.filter((f) => !claveCasa(f.casa, ev.sectores[0])).length, 0);
+  const casaSinCasa = casasLista.filter((c) => c.sinNumero).length;
   if (casaEv.some((e) => e.casasEstimadas)) supuestos.add('Casa a casa sin lectura de nombres: cada fila diligenciada es una casa visitada que recibió los 4 temas (guía 6.2), así que capacitaciones = casas × 4.');
-  if (casaSinCasa) supuestos.add(`${casaSinCasa} registro(s) casa a casa sin número de casa legible: cuentan como asistencia, no como casa capacitada.`);
+  if (casaSinCasa) alertas.unshift({ tipo: 'Falta número de casa', texto: `${casaSinCasa} casa(s) capacitada(s) sin número de casa en la lista: se cuentan como casa, pero falta escribir el número en 8.2 Capacitación → Casas sin número.`, sectores: [...new Set(casasLista.filter((c) => c.sinNumero).map((c) => c.sector))] });
 
   const agrupar = (evs) => { const a = nuevoAgregado(); evs.forEach((e) => sumar(a, e)); return cerrar(a); };
   const capacitacion = {
@@ -249,6 +290,7 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
       casas: casasLista.length + casaEv.reduce((n, e) => n + e.casasEstimadas, 0),
       capacitaciones: casasLista.reduce((n, c) => n + c.temas.length, 0) + 4 * casaEv.reduce((n, e) => n + e.casasEstimadas, 0),
       completas: casasLista.filter((c) => c.temas.length === 4).length + casaEv.reduce((n, e) => n + e.casasEstimadas, 0),
+      sinNumero: casaSinCasa,
       porSector: Object.values(casaPorSector).sort((a, b) => ORDEN_SECTORES.indexOf(a.sector) - ORDEN_SECTORES.indexOf(b.sector)),
       casasLista,
       eventos: casaEv,

@@ -148,7 +148,7 @@ export default function App() {
 
         {!cargando && !vacio && nav.tab === 'resumen' && <Resumen m={m} ir={(t) => ir(t)} elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
         {!cargando && !vacio && nav.tab === 'socializacion' && <SubVista m={m} sub="8.1" elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
-        {!cargando && !vacio && nav.tab === 'capacitacion' && <Capacitacion m={m} />}
+        {!cargando && !vacio && nav.tab === 'capacitacion' && <Capacitacion m={m} recargar={recargar} />}
         {!cargando && !vacio && nav.tab === 'divulgacion' && <SubVista m={m} sub="8.3" elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
         {!cargando && !vacio && nav.tab === 'sectores' && <Sectores m={m} elegir={(s) => ir('resumen', s)} />}
         {!cargando && nav.tab === 'archivos' && (

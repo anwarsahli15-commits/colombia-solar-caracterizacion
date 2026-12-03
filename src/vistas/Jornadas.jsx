@@ -65,11 +65,12 @@ export function ListaJornadas({ eventos, titulo = 'Jornadas' }) {
             </summary>
             <div className="cuerpo">
               <p className="nota">Archivos: {ev.archivos.map((r) => `${r.paths[0]}${r.conteo && !r.lectura ? ` (${r.conteo.total} filas: ${r.conteo.paginas.filter((p) => !p.texto && !p.duplicadaDe).map((p) => p.filas).join(' + ') || 0} por página)` : ''}`).join(' · ')}</p>
-              {ev.duplicados.length > 0 && <p className="aviso-caja aviso">Personas repetidas el mismo día (se cuentan una vez): {ev.duplicados.join(', ')}</p>}
+              {ev.repetidas?.length > 0 && <p className="aviso-caja aviso">Repetidas en la misma lista (se cuentan una vez): {ev.repetidas.join(', ')}</p>}
+              {ev.yaCapacitadas?.length > 0 && <p className="aviso-caja aviso">Ya capacitadas en otra jornada casa a casa (no se vuelven a contar): {ev.yaCapacitadas.join(', ')}</p>}
               {ev.filas.length > 0 && (
                 <div className="tabla-caja">
                   <table>
-                    <thead><tr><th>Nombre</th><th>Documento</th><th>Casa / dirección</th><th>Temas</th><th>Archivo · pág.</th></tr></thead>
+                    <thead><tr><th>Nombre</th><th>Documento</th><th>Casa / dirección</th><th>Temas</th><th>Cuenta</th><th>Archivo · pág.</th></tr></thead>
                     <tbody>
                       {ev.filas.map((f, i) => (
                         <tr key={i}>
@@ -77,6 +78,7 @@ export function ListaJornadas({ eventos, titulo = 'Jornadas' }) {
                           <td className="num">{enmascarar(f.documento, verDocs)}</td>
                           <td>{f.casa || '—'}</td>
                           <td>{f.temas.length ? f.temas.length : '—'}</td>
+                          <td>{f.estado ? <span className="chip aviso">{f.estado}</span> : <span className="chip ok">sí</span>}</td>
                           <td className="nota">{f.archivo} · {f.pagina}</td>
                         </tr>
                       ))}

@@ -71,3 +71,13 @@ export async function importar(obj) {
   await guardarVarios(nuevos);
   return nuevos.length;
 }
+
+// Guarda el número de casa escrito a mano para una fila leída sin número.
+export async function corregirCasa(fp, pagina, fila, valor) {
+  const r = await tx('archivos', 'readonly', (s) => s.get(fp));
+  if (!r) return;
+  const casasCorregidas = { ...(r.casasCorregidas || {}) };
+  const v = String(valor || '').trim().slice(0, 40);
+  if (v) casasCorregidas[`${pagina}-${fila}`] = v; else delete casasCorregidas[`${pagina}-${fila}`];
+  await guardar({ ...r, casasCorregidas });
+}
