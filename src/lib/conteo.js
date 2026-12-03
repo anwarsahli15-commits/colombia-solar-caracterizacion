@@ -211,6 +211,9 @@ export function contarRejilla({ m, W, H }, L, { exigirColumnas = true } = {}) {
 export function contarFilasPagina(imageData, { renglones = false, pagina = 1 } = {}) {
   let img = mascara(imageData);
   const blanco = img.blanco; // fracción de papel blanco: alta en formatos, baja en fotos de personas
+  // Fotografía del evento (personas, salón): casi sin papel blanco. Las listas escaneadas o
+  // fotografiadas tienen más de 0,8; las fotos de registro, menos de 0,55. No son asistentes.
+  if (blanco < 0.55) return { filas: 0, tabla: false, foto: true, blanco };
   let imgFinal = null;
   let linFinal = null;
   // En los registros de recepción la página 1 es el acta (formulario): ahí se exige la tabla completa.
@@ -295,8 +298,17 @@ export function contarFilasPagina(imageData, { renglones = false, pagina = 1 } =
   const vsIn = vs.filter((v) => v > x0 + 12 && v < x1 - 12);
   // Columna "No." angosta a la izquierda o, si la página quedó al revés, a la derecha.
   let xa = x0, xb = x1, noIzq = null, noDer = null;
+  // Columna "No.": franja angosta (< 9 % del ancho) desde el borde hasta el primer separador
+  // que da paso a la columna ancha del nombre (> 15 %). Puede tener líneas internas (dígitos, marco).
   if (vsIn.length >= 2) {
-    if (vsIn[0] - x0 < 0.09 * tw) { xa = vsIn[0]; noIzq = [x0, xa]; }
+    const bi = [...vsIn, x1];
+    const iz = bi.findIndex((v, k) => k < bi.length - 1 && v - x0 < 0.09 * tw && bi[k + 1] - v > 0.15 * tw);
+    const bd = [x0, ...vsIn];
+    let de = -1;
+    for (let k = bd.length - 1; k >= 1; k--) if (x1 - bd[k] < 0.09 * tw && bd[k] - bd[k - 1] > 0.15 * tw) { de = k; break; }
+    if (iz >= 0) { xa = bi[iz]; noIzq = [x0, xa]; }
+    else if (de >= 0) { xb = bd[de]; noDer = [xb, x1]; }
+    else if (vsIn[0] - x0 < 0.09 * tw) { xa = vsIn[0]; noIzq = [x0, xa]; }
     else if (x1 - vsIn[vsIn.length - 1] < 0.09 * tw) { xb = vsIn[vsIn.length - 1]; noDer = [xb, x1]; }
   }
 
@@ -335,27 +347,46 @@ export function contarFilasPagina(imageData, { renglones = false, pagina = 1 } =
     const tinta = n ? t / n : 0;
     const bordes = [xa, ...vs.filter((v) => v > xa + 10 && v < xb - 10), xb];
     let conTinta = 0, celdas = 0;
+    const celda = [];
     for (let c = 1; c < bordes.length; c++) {
       if (bordes[c] - 4 <= bordes[c - 1] + 5) continue;
       celdas++;
-      if (mediaRect(img, bordes[c - 1] + 5, y0, bordes[c] - 4, y1) > 0.006) conTinta++;
+      const v = mediaRect(img, bordes[c - 1] + 5, y0, bordes[c] - 4, y1);
+      celda.push(v);
+      if (v > 0.006) conTinta++;
     }
     const frac = celdas ? conTinta / celdas : 0;
     const noCol = noIzq || noDer;
     const tintaNo = noCol && noCol[1] - noCol[0] > 12 ? mediaRect(img, noCol[0] + 5, y0, noCol[1] - 4, y1) : -1;
-    medidas.push({ tinta, frac, tintaNo });
+    medidas.push({ tinta, frac, tintaNo, celda, a, b });
   }
   if (medidas.length < 5) return respaldo();
   // Encabezado impreso: "No." en negrilla con mucha más tinta que el número de la fila siguiente.
   if (medidas.length > 1 && medidas[0].tintaNo > 0.14 && medidas[0].tintaNo > 1.6 * Math.max(medidas[1].tintaNo, 0.01)) medidas.shift();
   // Registro de recepción: 10 renglones por hoja; si aparecen 11 bandas, la primera es el encabezado.
   else if (renglones && medidas.length === 11) medidas.shift();
-  const filas = medidas.filter((x) => x.tinta > 0.05 || (x.tinta > 0.02 && x.frac < 0.6)).length;
+  // Barra de encabezado impresa (relleno oscuro): no es escritura. Si aparece en medio de la
+  // tabla hay dos listas en la misma imagen (p. ej., la misma hoja fotografiada dos veces).
+  let revisar = false;
+  const oscura = (x) => x.tinta > 0.4;
+  medidas.forEach((x, i) => { if (oscura(x) && i > 0 && i < medidas.length - 1) revisar = true; });
+  // Una fila cuenta solo si tiene escritura en las celdas junto a "No." (nombre o documento):
+  // la tinta que solo aparece en firma/correo suele venir de la fila de arriba, de un doblez o del borde.
+  const clave = (x) => {
+    const c = x.celda || [];
+    const par = noDer ? c.slice(-3) : c.slice(0, 3);
+    return par.length ? Math.max(...par) : 1;
+  };
+  const llena = medidas.map((x) => !oscura(x) && clave(x) > 0.03 && (x.tinta > 0.05 || (x.tinta > 0.02 && x.frac < 0.6)));
+  const filas = llena.filter(Boolean).length;
+  // Filas llenas separadas por 2 o más vacías: algo raro (lista partida, marcas sueltas): se revisa.
+  let ultima = -1;
+  llena.forEach((v, i) => { if (v) { if (ultima >= 0 && i - ultima > 2) revisar = true; ultima = i; } });
   // Filas altas (formatos de recepción con renglones dobles): la escritura cruza las líneas,
   // así que se toma el mayor entre filas con tinta y renglones de escritura.
   if (renglones && p > 0.035 * H) {
     const nr = contarRejilla(img, L).filas || 0;
-    if (nr > filas && nr <= medidas.length) return { filas: nr, filasImpresas: medidas.length, tabla: true, estimado: true, giro: mejor.rot, angulo: mejor.a, blanco };
+    if (nr > filas && nr <= medidas.length) return { filas: nr, filasImpresas: medidas.length, tabla: true, estimado: true, revisar, giro: mejor.rot, angulo: mejor.a, blanco };
   }
-  return { filas, filasImpresas: medidas.length, tabla: true, giro: mejor.rot, angulo: mejor.a, blanco };
+  return { filas, filasImpresas: medidas.length, tabla: true, revisar, giro: mejor.rot, angulo: mejor.a, blanco, detalle: medidas, cols: { x0, x1, vs, noIzq, noDer, W } };
 }

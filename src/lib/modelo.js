@@ -329,7 +329,7 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
     if (r.paths?.length > 1) alertas.push({ tipo: 'Archivo repetido', texto: `${r.nombre} está ${r.paths.length} veces en los ZIP (mismo contenido). Se cuenta una vez.`, sectores: r.clas.sectores });
   }
   // Listas que el conteo automático no pudo leer bien (fotos de planillas, formatos distintos).
-  const paginaARevisar = (p) => !p.texto && !p.duplicadaDe && (p.revisar || (!p.tabla && !p.estimado && (p.blanco ?? 1) > 0.45));
+  const paginaARevisar = (p) => !p.texto && !p.duplicadaDe && (p.revisar || (!p.tabla && !p.estimado && (p.blanco ?? 1) > 0.55));
   const porCorregir = recs.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && r.conteo && !r.manual && !r.lectura
     && enSector(r.clas.sectores) && enMes(mesDe(r))
     && !esEncuesta(r)
