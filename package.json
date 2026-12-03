@@ -10,7 +10,7 @@
     "test": "node scripts/probar-clasificador.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "dependencies": {
     "@zip.js/zip.js": "^2.25.1",
