@@ -50,11 +50,17 @@ export function fechaFinal(r) {
   return r.lectura?.fechaContenido || r.clas.fecha || null;
 }
 
-export function construirModelo(registros, filtro = 'Todos') {
+export function mesDe(r) {
+  return r.lectura?.fechaContenido?.slice(0, 7) || r.clas.mes || null;
+}
+
+export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos') {
   const recs = registros.filter((r) => r.clas && r.clas.rol !== 'basura');
   const alertas = [];
   const supuestos = new Set();
-  const enFiltro = (sectores) => filtro === 'Todos' || sectores.includes(filtro);
+  const enSector = (sectores) => filtro === 'Todos' || sectores.includes(filtro);
+  const enMes = (mes) => filtroMes === 'Todos' || (filtroMes === 'sin fecha' ? !mes : mes === filtroMes);
+  const enFiltro = (sectores, mes) => enSector(sectores) && enMes(mes);
 
   // 1. Jornadas (eventos) a partir de las evidencias de ejecución.
   const eventos = new Map();
@@ -66,7 +72,7 @@ export function construirModelo(registros, filtro = 'Todos') {
     if (!eventos.has(k)) {
       eventos.set(k, {
         key: k, sub: c.sub, tema: c.tema, codigo: c.codigo, modalidad: c.modalidad, sectores: [...c.sectores],
-        fecha, mes: fecha ? fecha.slice(0, 7) : null, etiquetas: new Set(c.etiquetas), archivos: [],
+        fecha, mes: fecha ? fecha.slice(0, 7) : c.mes || null, etiquetas: new Set(c.etiquetas), archivos: [],
         registros: 0, asistencias: 0, personas: new Set(), casas: new Map(), filas: [], pendientes: 0, manual: 0, duplicados: [],
       });
     }
@@ -125,7 +131,9 @@ export function construirModelo(registros, filtro = 'Todos') {
   }
 
   const lista = [...eventos.values()].sort((a, b) => (a.fecha || '9').localeCompare(b.fecha || '9'));
-  const visibles = lista.filter((e) => e.modalidad !== 'interna' && enFiltro(e.sectores));
+  const visibles = lista.filter((e) => e.modalidad !== 'interna' && enFiltro(e.sectores, e.mes));
+  const delMes = lista.filter((e) => e.modalidad !== 'interna' && enMes(e.mes)); // todos los sectores
+  const delSector = lista.filter((e) => e.modalidad !== 'interna' && enSector(e.sectores)); // todos los meses
 
   // 3. Agregados por subcomponente y por tema.
   const porSub = {};
@@ -146,8 +154,7 @@ export function construirModelo(registros, filtro = 'Todos') {
 
   // 4. Jornadas por sector (siempre con todos los sectores, para comparar).
   const porSector = {};
-  for (const ev of lista) {
-    if (ev.modalidad === 'interna') continue;
+  for (const ev of delMes) {
     for (const s of ev.sectores) {
       if (!porSector[s]) porSector[s] = { sector: s, '8.1': 0, '8.2': 0, '8.3': 0, total: 0, asistencias: 0, personas: new Set() };
       porSector[s][ev.sub] += 1;
@@ -161,7 +168,7 @@ export function construirModelo(registros, filtro = 'Todos') {
 
   // 5. Por mes.
   const porMes = {};
-  for (const ev of visibles) {
+  for (const ev of delSector) {
     const m = ev.mes || 'sin fecha';
     if (!porMes[m]) porMes[m] = { mes: m, '8.1': 0, '8.2': 0, '8.3': 0, total: 0 };
     porMes[m][ev.sub] += 1;
@@ -221,9 +228,9 @@ export function construirModelo(registros, filtro = 'Todos') {
   const fotosPorTema = {};
   for (const r of recs) {
     const c = r.clas;
-    if (!enFiltro(c.sectores) && !c.sectores.includes('Sin sector')) continue;
+    if ((!enSector(c.sectores) && !c.sectores.includes('Sin sector')) || !enMes(mesDe(r))) continue;
     if (c.rol === 'foto') { soportes.fotos++; const k = `${c.sub}|${c.tema}`; fotosPorTema[k] = (fotosPorTema[k] || 0) + 1; }
-    if (c.rol === 'captura') { soportes.capturas++; const m = fechaFinal(r)?.slice(0, 7) || 'sin fecha'; capturasPorMes[m] = (capturasPorMes[m] || 0) + 1; }
+    if (c.rol === 'captura') { soportes.capturas++; const m = mesDe(r) || 'sin fecha'; capturasPorMes[m] = (capturasPorMes[m] || 0) + 1; }
     if (c.rol === 'pieza') soportes.piezas++;
     if (c.rol === 'video') soportes.videos++;
     if (c.rol === 'evaluacion') soportes.evaluaciones++;
@@ -250,10 +257,11 @@ export function construirModelo(registros, filtro = 'Todos') {
   supuestos.add('Una jornada es sector + actividad + fecha: varios PDF de la misma fecha son una sola jornada.');
 
   return {
-    filtro, eventos: visibles, todosEventos: lista, total: cerrar(total),
+    filtro, filtroMes, eventos: visibles, eventosMes: delMes, todosEventos: lista,
+    mesesDisponibles: [...new Set(lista.filter((e) => e.modalidad !== 'interna').map((e) => e.mes || 'sin fecha'))].sort(), total: cerrar(total),
     porSub: Object.fromEntries(Object.entries(porSub).map(([k, v]) => [k, cerrar(v)])),
     temas, sectores, meses, capacitacion, soportes, capturasPorMes, fotosPorTema,
-    alertas: alertas.filter((a) => filtro === 'Todos' || a.sectores.includes(filtro)),
+    alertas: alertas.filter((a) => enSector(a.sectores)),
     supuestos: [...supuestos],
     resumenArchivos: {
       total: recs.length,

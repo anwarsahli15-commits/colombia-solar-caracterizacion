@@ -31,6 +31,24 @@ function tx(store, modo, fn) {
 }
 
 export const todos = (store = 'archivos') => tx(store, 'readonly', (s) => s.getAll());
+
+// Si cambiaron las reglas de clasificación, se reclasifican los registros guardados
+// desde sus rutas (sin perder lo leído ni los conteos manuales).
+export async function todosActualizados() {
+  const { classify, VERSION_CLASIFICACION } = await import('./classify.js');
+  const regs = await todos();
+  const cambiados = [];
+  for (const r of regs) {
+    if (r.clas?.v === VERSION_CLASIFICACION) continue;
+    const cs = r.paths.map((p) => classify(p));
+    const sectores = [...new Set(cs.flatMap((c) => c.sectores))];
+    const clas = { ...cs[0], sectores: sectores.length > 1 ? sectores.filter((x) => x !== 'Sin sector') : sectores };
+    Object.assign(r, { clas });
+    cambiados.push(r);
+  }
+  if (cambiados.length) await guardarVarios(cambiados);
+  return regs;
+}
 export const guardar = (rec, store = 'archivos') => tx(store, 'readwrite', (s) => { s.put(rec); });
 export const guardarVarios = (recs, store = 'archivos') => tx(store, 'readwrite', (s) => { for (const r of recs) s.put(r); });
 export const borrarTodo = () => Promise.all([tx('archivos', 'readwrite', (s) => { s.clear(); }), tx('cargas', 'readwrite', (s) => { s.clear(); })]);

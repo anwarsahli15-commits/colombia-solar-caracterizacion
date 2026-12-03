@@ -3,7 +3,7 @@ import { Kpi, Bloque, BarrasSimples, Columnas, COLOR_SUB, NOMBRE_SUB, mesCorto }
 import { TablaTemas, ListaJornadas } from './Jornadas.jsx';
 
 // Vista detallada de un subcomponente (8.1 o 8.3): total, luego discriminado por temas.
-export default function SubVista({ m, sub }) {
+export default function SubVista({ m, sub, elegirMes }) {
   const a = m.porSub[sub];
   const temas = m.temas.filter((t) => t.sub === sub);
   const eventos = m.eventos.filter((e) => e.sub === sub);
@@ -39,8 +39,8 @@ export default function SubVista({ m, sub }) {
         </div>
       )}
 
-      <Bloque titulo="Jornadas por mes" id={`mes-${sub}`}>
-        <Columnas filas={meses} />
+      <Bloque titulo="Jornadas por mes" id={`mes-${sub}`} nota="Toca un mes para filtrar">
+        <Columnas filas={meses} onElegir={elegirMes} activo={m.filtroMes} />
       </Bloque>
 
       <Bloque titulo="Detalle de jornadas y asistentes" id={`det-${sub}`} nota="Abre un tema para ver cada jornada y sus asistentes">

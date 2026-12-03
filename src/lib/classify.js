@@ -7,6 +7,9 @@ export const SUBS = {
   '8.3': 'Divulgación',
 };
 
+// Sube este número cuando cambien las reglas: los registros guardados se reclasifican solos.
+export const VERSION_CLASIFICACION = 2;
+
 export const SECTORES = ['PB1', 'PB2', 'Etapa 1', 'Mukura', '7 de Abril', 'VSP general', 'Consorcio'];
 
 const MESES = {
@@ -166,6 +169,14 @@ export function classify(rawPath) {
   if (fechaCarpeta && fechaNombre && fechaCarpeta !== fechaNombre)
     alertas.push(`La carpeta dice ${fechaCarpeta} y el nombre ${fechaNombre}; se usa la carpeta hasta leer el contenido.`);
   if (!fecha) for (let i = folders.length - 1; i >= 0 && !fecha; i--) fecha = detectFecha(folders[i]);
+  // Sin día: una carpeta que es solo un mes ("SEPTIEMBRE", "01.Octubre", "02. Noviembre") da el mes.
+  let mes = fecha ? fecha.slice(0, 7) : null;
+  if (!mes) {
+    for (let i = folders.length - 1; i >= 0 && !mes; i--) {
+      const m = folders[i].match(/^(?:\d+\.?\s*)?([A-Z]+)(?:\s+(20\d{2}))?$/);
+      if (m && MESES[m[1]] && m[1].length >= 4) mes = `${m[2] || 2026}-${String(MESES[m[1]]).padStart(2, '0')}`;
+    }
+  }
 
   const modalidad = act?.modo || (sub === '8.2' ? 'grupal' : null);
   const jornada = (fn.match(/JORNADA (\d+)/) || [])[1] || (fn.match(/-PP0?(\d)/) || [])[1] || null;
@@ -174,9 +185,9 @@ export function classify(rawPath) {
   if (/BARRIDO/.test(pn)) etiquetas.push('barrido');
 
   return {
-    path, nombre: path.split('/').pop(), rol: r, sub, codigo: act?.cod || codigos[0] || null, codigos,
+    v: VERSION_CLASIFICACION, path, nombre: path.split('/').pop(), rol: r, sub, codigo: act?.cod || codigos[0] || null, codigos,
     tema: act?.tema || (sub ? 'Otras actividades' : 'Sin clasificar'), modalidad, sectores, fecha,
-    mes: fecha ? fecha.slice(0, 7) : null, jornada, etiquetas, alertas,
+    mes, jornada, etiquetas, alertas,
   };
 }
 

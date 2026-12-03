@@ -6,6 +6,8 @@ import Resumen from './vistas/Resumen.jsx';
 import SubVista from './vistas/SubVista.jsx';
 import Capacitacion from './vistas/Capacitacion.jsx';
 import Sectores from './vistas/Sectores.jsx';
+import BotonSoportes from './vistas/BotonSoportes.jsx';
+import { mesLargo } from './lib/soportes.js';
 const Archivos = lazy(() => import('./vistas/Archivos.jsx')); // carga pdf.js y zip.js solo al usarlos
 
 const TABS = [
@@ -21,7 +23,7 @@ const TABS = [
 function leerHash() {
   const [ruta, qs] = window.location.hash.replace(/^#\/?/, '').split('?');
   const p = new URLSearchParams(qs || '');
-  return { tab: TABS.some(([k]) => k === ruta) ? ruta : 'resumen', sector: p.get('sector') || 'Todos' };
+  return { tab: TABS.some(([k]) => k === ruta) ? ruta : 'resumen', sector: p.get('sector') || 'Todos', mes: p.get('mes') || 'Todos' };
 }
 
 export default function App() {
@@ -30,7 +32,7 @@ export default function App() {
   const [cargando, setCargando] = useState(true);
   const [sesion, setSesion] = useState({ configurado: false, sesion: false });
 
-  const recargar = useCallback(async () => setRegistros(await db.todos()), []);
+  const recargar = useCallback(async () => setRegistros(await db.todosActualizados()), []);
   useEffect(() => {
     recargar().finally(() => setCargando(false));
     estadoSesion().then(setSesion);
@@ -39,11 +41,19 @@ export default function App() {
     return () => window.removeEventListener('hashchange', f);
   }, [recargar]);
 
-  const ir = (tab, sector = nav.sector) => {
-    window.location.hash = `/${tab}${sector && sector !== 'Todos' ? `?sector=${encodeURIComponent(sector)}` : ''}`;
-    window.scrollTo({ top: 0 });
+  const consulta = (sector, mes) => {
+    const q = new URLSearchParams();
+    if (sector && sector !== 'Todos') q.set('sector', sector);
+    if (mes && mes !== 'Todos') q.set('mes', mes);
+    const t = q.toString();
+    return t ? `?${t}` : '';
   };
-  const m = useMemo(() => construirModelo(registros, nav.sector), [registros, nav.sector]);
+  const ir = (tab, sector = nav.sector, mes = nav.mes, arriba = true) => {
+    window.location.hash = `/${tab}${consulta(sector, mes)}`;
+    if (arriba) window.scrollTo({ top: 0 });
+  };
+  const m = useMemo(() => construirModelo(registros, nav.sector, nav.mes), [registros, nav.sector, nav.mes]);
+  const subDeTab = { socializacion: '8.1', capacitacion: '8.2', divulgacion: '8.3' }[nav.tab] || null;
   const sectoresDisponibles = ['Todos', ...ORDEN_SECTORES.filter((s) => m.sectores.some((x) => x.sector === s))];
   const ultimo = registros.reduce((a, r) => (r.ultimaVez > a ? r.ultimaVez : a), '');
   const vacio = !cargando && registros.length === 0;
@@ -64,7 +74,7 @@ export default function App() {
         </div>
         <nav className="tabs" aria-label="Secciones">
           {TABS.map(([k, l]) => (
-            <a key={k} className="tab" href={`#/${k}${nav.sector !== 'Todos' ? `?sector=${encodeURIComponent(nav.sector)}` : ''}`} aria-current={nav.tab === k ? 'page' : undefined}>{l}</a>
+            <a key={k} className="tab" href={`#/${k}${consulta(nav.sector, nav.mes)}`} aria-current={nav.tab === k ? 'page' : undefined}>{l}</a>
           ))}
         </nav>
       </header>
@@ -74,9 +84,23 @@ export default function App() {
           <div className="fila-filtros" role="group" aria-label="Filtrar por sector">
             <span className="lbl">Sector</span>
             {sectoresDisponibles.map((s) => (
-              <button key={s} type="button" className="pastilla" aria-pressed={nav.sector === s} onClick={() => ir(nav.tab, s)}>{s}</button>
+              <button key={s} type="button" className="pastilla" aria-pressed={nav.sector === s} onClick={() => ir(nav.tab, s, nav.mes, false)}>{s}</button>
             ))}
+            <label className="mes-sel">
+              <span className="lbl">Mes</span>
+              <select value={nav.mes} onChange={(e) => ir(nav.tab, nav.sector, e.target.value, false)}>
+                <option value="Todos">Todos los meses</option>
+                {m.mesesDisponibles.map((x) => <option key={x} value={x}>{mesLargo(x).replace(/^./, (c) => c.toUpperCase())}</option>)}
+              </select>
+            </label>
             <span className="corte">{registros.length.toLocaleString('es-CO')} archivos únicos{ultimo ? ` · última carga ${new Date(ultimo).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</span>
+          </div>
+        )}
+
+        {nav.tab !== 'archivos' && !vacio && !cargando && (
+          <div className="fila-filtros">
+            <span className="nota">Viendo: <strong>{nav.sector === 'Todos' ? 'todos los sectores' : nav.sector}</strong> · <strong>{mesLargo(nav.mes)}</strong></span>
+            <BotonSoportes registros={registros} sector={nav.sector} mes={nav.mes} sub={subDeTab} />
           </div>
         )}
 
@@ -90,10 +114,10 @@ export default function App() {
           </section>
         )}
 
-        {!cargando && !vacio && nav.tab === 'resumen' && <Resumen m={m} ir={(t) => ir(t)} />}
-        {!cargando && !vacio && nav.tab === 'socializacion' && <SubVista m={m} sub="8.1" />}
+        {!cargando && !vacio && nav.tab === 'resumen' && <Resumen m={m} ir={(t) => ir(t)} elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
+        {!cargando && !vacio && nav.tab === 'socializacion' && <SubVista m={m} sub="8.1" elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
         {!cargando && !vacio && nav.tab === 'capacitacion' && <Capacitacion m={m} />}
-        {!cargando && !vacio && nav.tab === 'divulgacion' && <SubVista m={m} sub="8.3" />}
+        {!cargando && !vacio && nav.tab === 'divulgacion' && <SubVista m={m} sub="8.3" elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
         {!cargando && !vacio && nav.tab === 'sectores' && <Sectores m={m} elegir={(s) => ir('resumen', s)} />}
         {!cargando && nav.tab === 'archivos' && (
           <Suspense fallback={<p className="nota">Cargando herramientas de lectura…</p>}>

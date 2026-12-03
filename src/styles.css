@@ -184,3 +184,12 @@ footer.pie { max-width: 1320px; margin: 0 auto; padding: 0 var(--e6) var(--e6); 
 th.fila { text-transform: none; font-size: 14px; letter-spacing: 0; color: var(--text); background: none; position: static; }
 label.btn:focus-within { outline: 3px solid var(--foco); outline-offset: 2px; }
 main:focus { outline: none; }
+
+.mes-sel { display: inline-flex; align-items: center; gap: var(--e2); margin-left: var(--e3); }
+.mes-sel select { min-width: 190px; }
+.soportes { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--e3); align-items: center; }
+.col.btn-col { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; border-radius: 6px; }
+.col.btn-col:hover .pila { opacity: .85; }
+.col.btn-col[aria-pressed='true'] .v { color: var(--accion); text-decoration: underline; text-underline-offset: 3px; }
+.col.btn-col[aria-pressed='false'] .pila { opacity: .35; }
+@media (max-width: 720px) { .mes-sel { margin-left: 0; } .soportes { margin-left: 0; } }

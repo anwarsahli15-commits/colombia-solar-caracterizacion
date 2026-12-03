@@ -68,18 +68,22 @@ export function BarrasSimples({ filas, color = 'var(--azul-02)' }) {
   );
 }
 
-export function Columnas({ filas }) {
+export function Columnas({ filas, onElegir, activo = 'Todos' }) {
   const max = Math.max(1, ...filas.map((f) => f.total));
+  const Tag = onElegir ? 'button' : 'div';
   return (
     <div>
-      <div className="columnas" role="list">
+      <div className="columnas" role={onElegir ? 'group' : 'list'} aria-label={onElegir ? 'Elegir mes' : undefined}>
         {filas.map((f) => (
-          <div className="col" role="listitem" key={f.mes} aria-label={`${mesCorto(f.mes)}: ${f.total} jornadas`}>
+          <Tag className={`col${onElegir ? ' btn-col' : ''}`} role={onElegir ? undefined : 'listitem'} key={f.mes}
+            type={onElegir ? 'button' : undefined} onClick={onElegir ? () => onElegir(f.mes) : undefined}
+            aria-pressed={onElegir && activo !== 'Todos' ? activo === f.mes : undefined}
+            aria-label={`${mesCorto(f.mes)}: ${f.total} jornadas${onElegir ? '. Filtrar por este mes' : ''}`}>
             <span className="v">{f.total}</span>
             <span className="pila" aria-hidden="true">
               {['8.1', '8.2', '8.3'].map((s) => (f[s] ? <span key={s} style={{ height: `${(f[s] / max) * 160}px`, background: f.mes === 'sin fecha' ? '#B8C4D4' : COLOR_SUB[s] }} /> : null))}
             </span>
-          </div>
+          </Tag>
         ))}
       </div>
       <div className="col-et" aria-hidden="true">{filas.map((f) => <span key={f.mes}>{mesCorto(f.mes)}</span>)}</div>

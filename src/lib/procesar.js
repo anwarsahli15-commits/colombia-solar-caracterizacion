@@ -147,3 +147,6 @@ export async function guardarManual(rec, registros) {
   const n = Math.max(0, Math.min(5000, Math.round(Number(registros) || 0)));
   await db.guardar({ ...rec, manual: { registros: n, en: new Date().toISOString() } });
 }
+
+// Lector del contenido de un archivo cargado en esta sesión (para descargar soportes).
+export const lectorDe = (fp) => lectores.get(fp);

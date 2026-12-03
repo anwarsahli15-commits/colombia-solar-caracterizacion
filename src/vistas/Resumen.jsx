@@ -1,7 +1,7 @@
 import React from 'react';
 import { Kpi, Mini, Bloque, BarrasApiladas, BarrasSimples, Columnas, Leyenda, SupuestosAlertas, COLOR_SUB, NOMBRE_SUB } from '../ui.jsx';
 
-export default function Resumen({ m, ir }) {
+export default function Resumen({ m, ir, elegirMes }) {
   const hayLectura = m.total.registros > 0;
   const cc = m.capacitacion.casa;
   const sinLeerCasa = cc.jornadas > 0 && cc.casas === 0;
@@ -66,12 +66,12 @@ export default function Resumen({ m, ir }) {
       </div>
 
       <div className="dos">
-        <Bloque titulo="Jornadas por sector" id="sec" nota="Una jornada conjunta suma en cada sector y una vez en el total">
+        <Bloque titulo="Jornadas por sector" id="sec" nota={`${m.filtroMes === 'Todos' ? 'Todos los meses' : 'Solo el mes elegido'} · una jornada conjunta suma en cada sector y una vez en el total`}>
           <Leyenda />
           <BarrasApiladas filas={m.sectores} />
         </Bloque>
-        <Bloque titulo="Jornadas por mes" id="mes" nota="Fecha del documento; si aún no se lee, la de la carpeta">
-          <Columnas filas={m.meses} />
+        <Bloque titulo="Jornadas por mes" id="mes" nota="Toca un mes para filtrar el tablero; tócalo otra vez para ver todos">
+          <Columnas filas={m.meses} onElegir={elegirMes} activo={m.filtroMes} />
         </Bloque>
       </div>
 

@@ -2,7 +2,7 @@ import React from 'react';
 import { Bloque, BarrasApiladas, Leyenda, fmt, COLOR_SUB } from '../ui.jsx';
 
 export default function Sectores({ m, elegir }) {
-  const eventos = m.todosEventos.filter((e) => e.modalidad !== 'interna');
+  const eventos = m.eventosMes; // todos los sectores, solo el mes elegido
   return (
     <>
       <Bloque titulo="Comparación entre sectores" id="cmp" nota="Jornadas por subcomponente">
