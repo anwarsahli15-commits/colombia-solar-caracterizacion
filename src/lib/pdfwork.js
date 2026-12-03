@@ -1,0 +1,100 @@
+// Recorre las páginas de un PDF: las que traen texto se leen directo (actas digitales);
+// las escaneadas se convierten en imagen JPEG para leerlas con IA. Detecta páginas repetidas.
+import * as pdfjs from 'pdfjs-dist';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { detectFecha, norm } from './classify.js';
+
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+const ANCHO_OBJETIVO = 1600; // px: suficiente para leer letra a mano sin pasar 4 MB
+
+// Huella perceptual (dHash 9x8) para detectar páginas escaneadas dos veces.
+function dHash(canvas) {
+  const c = document.createElement('canvas');
+  c.width = 9; c.height = 8;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(canvas, 0, 0, 9, 8);
+  const d = x.getImageData(0, 0, 9, 8).data;
+  let bits = '';
+  for (let y = 0; y < 8; y++) {
+    for (let i = 0; i < 8; i++) {
+      const a = (y * 9 + i) * 4;
+      const b = a + 4;
+      const la = d[a] * 0.3 + d[a + 1] * 0.59 + d[a + 2] * 0.11;
+      const lb = d[b] * 0.3 + d[b + 1] * 0.59 + d[b + 2] * 0.11;
+      bits += la > lb ? '1' : '0';
+    }
+  }
+  return bits;
+}
+const distancia = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+
+// Busca la fecha del encabezado de un acta digital ("Fecha ... 26 junio 2026").
+export function fechaDeTexto(texto) {
+  const t = norm(texto);
+  const i = t.indexOf('FECHA');
+  if (i >= 0) {
+    const d = detectFecha(t.slice(i, i + 160));
+    if (d) return d;
+  }
+  const cod = t.match(/\b(20\d{6})-[A-Z0-9]+-[A-Z]+\d*/);
+  if (cod) return detectFecha(cod[0]);
+  return null;
+}
+
+// Devuelve [{ i, tipo:'texto', texto, fecha } | { i, tipo:'imagen', b64, hash, duplicadaDe }]
+export async function paginasDePdf(blob, { cancelado } = {}) {
+  const datos = new Uint8Array(await blob.arrayBuffer());
+  const tarea = pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: '/pdfjs/wasm/', useWasm: true });
+  const doc = await tarea.promise;
+  const numPaginas = doc.numPages;
+  const salida = [];
+  const hashes = [];
+  try {
+    for (let i = 1; i <= doc.numPages; i++) {
+      if (cancelado?.()) break;
+      const page = await doc.getPage(i);
+      const tc = await page.getTextContent();
+      const texto = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
+      if (texto.length > 250) {
+        salida.push({ i, tipo: 'texto', texto: texto.slice(0, 4000), fecha: fechaDeTexto(texto) });
+        page.cleanup();
+        continue;
+      }
+      const v1 = page.getViewport({ scale: 1 });
+      const escala = Math.min(3, ANCHO_OBJETIVO / Math.max(v1.width, v1.height));
+      const vp = page.getViewport({ scale: escala });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(vp.width);
+      canvas.height = Math.round(vp.height);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, canvas, viewport: vp }).promise;
+      const hash = dHash(canvas);
+      const previa = hashes.findIndex((h) => distancia(h, hash) <= 3);
+      hashes.push(hash);
+      let calidad = 0.78;
+      let b64 = canvas.toDataURL('image/jpeg', calidad).split(',')[1];
+      while (b64.length > 3_600_000 && calidad > 0.4) {
+        calidad -= 0.15;
+        b64 = canvas.toDataURL('image/jpeg', calidad).split(',')[1];
+      }
+      salida.push({ i, tipo: 'imagen', b64, hash, duplicadaDe: previa >= 0 ? previa + 1 : null, miniatura: miniatura(canvas) });
+      canvas.width = 0; canvas.height = 0;
+      page.cleanup();
+    }
+  } finally {
+    await tarea.destroy();
+  }
+  return { numPaginas, paginas: salida };
+}
+
+function miniatura(canvas) {
+  const c = document.createElement('canvas');
+  const k = 360 / Math.max(canvas.width, canvas.height);
+  c.width = Math.round(canvas.width * k);
+  c.height = Math.round(canvas.height * k);
+  c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.6);
+}

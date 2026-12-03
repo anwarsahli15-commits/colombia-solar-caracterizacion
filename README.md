@@ -1,110 +1,59 @@
-# Plataforma de caracterización · Programa Colombia Solar (GECELCA)
+# Tablero Componente 8 · Colombia Solar
 
-Aplicación web para registrar visitas casa por casa, diligenciar el **Formato 5 (FO-CS-PR-05) de caracterización socioeconómica**, capturar evidencias, firmas y georreferenciación, revisar la calidad de los registros y generar paquetes de **exactamente 500 viviendas únicas efectivas** con su Excel y su ZIP.
+Tablero de seguimiento de lo que reporta el Consorcio Energy Solar en el Componente 8 del Programa Colombia Solar (contrato GGC-2144-2025, GECELCA):
 
-- **Frontend y API:** Next.js 14 (App Router) + TypeScript + Tailwind, desplegado en Vercel.
-- **Base de datos, autenticación y archivos:** proyecto **nuevo** de Supabase (`rdzrmxbyqhhgqramzmhm`). RLS en todas las tablas, buckets privados.
-- **Exportación:** trabajador Node en GitHub Actions (`worker/`), que genera Excel, CSV, PDF por vivienda, shapefile MAGNA-SIRGAS Origen Nacional y ZIP por volúmenes.
+- **8.1** Socialización y sensibilización
+- **8.2** Capacitación (casa a casa, grupales y Reglas del juego aparte)
+- **8.3** Divulgación
 
-> **Proyecto de Supabase existente:** esta aplicación no lo usa ni lo toca. Toda operación verifica la referencia `rdzrmxbyqhhgqramzmhm` (archivo `supabase/PROYECTO_ESPERADO`, variable `NEXT_PUBLIC_SUPABASE_PROJECT_REF` y `SUPABASE_PROJECT_REF` del exportador) y se detiene si no coincide.
+Por sector: PB1, PB2, Etapa 1, Mukura, 7 de Abril y cualquier otro que aparezca en los nombres (VSP general, Consorcio).
 
-## Estructura
+## Cómo se usa
 
-```
-app/                 Páginas y rutas de API (Next.js)
-  campo/             Encuestador: búsqueda, visita, formulario
-  admin/             Panel, viviendas, revisión, paquetes, importación, usuarios, configuración
-  api/               Envío validado de encuestas y creación de usuarios (servidor)
-components/          Componentes de interfaz
-lib/                 Clientes de Supabase, sesión, carga de archivos, modo sin conexión
-shared/              Instrumento F5 (JSON) y lógica compartida app ↔ exportador
-supabase/migrations/ Esquema, reglas de negocio, RLS y Storage (versionado)
-worker/              Generador de paquetes (GitHub Actions)
-tests/               Pruebas unitarias (node --test)
-docs/                Manual de usuario, decisiones, pruebas, respaldos
-```
+1. En **Archivos y carga**, arrastra los ZIP de OneDrive (sirven de más de 1 GB) o elige la carpeta descomprimida. Los archivos se leen en el navegador, uno por uno; no se suben a ningún servidor.
+2. El tablero clasifica cada archivo por subcomponente, tema, sector, fecha y tipo (acta, listado, evaluación, foto, captura, pieza) y cuenta las **jornadas** (sector + tema + fecha).
+3. Con la clave de acceso, **lee las listas de asistencia**: cada página escaneada se convierte en imagen y se envía a `/api/leer`, que la transcribe con la API de Claude. Las páginas con texto digital se leen sin IA y las páginas escaneadas dos veces se omiten.
+4. Lo leído se guarda en el navegador (IndexedDB) con la huella de cada archivo (CRC-32 + tamaño). Si vuelves a cargar el mismo ZIP o un ZIP nuevo que repite archivos, lo ya contado **no se suma dos veces**.
+5. Exporta el respaldo (JSON) para pasar lo leído a otro computador, y las jornadas o los asistentes en CSV.
 
-## Puesta en marcha (una sola vez)
+## Reglas de conteo
 
-### 1. Base de datos (proyecto nuevo de Supabase)
+Siguen la guía de lectura de archivos del programa:
 
-En el panel de Supabase, **confirme que está en el proyecto `rdzrmxbyqhhgqramzmhm`** (nombre visible arriba a la izquierda). Luego, una de dos:
+| Concepto | Regla |
+|---|---|
+| Jornada | Sector + tema + fecha con acta, listado o informe. Varios PDF de la misma fecha son una jornada. Un anuncio o captura de WhatsApp no es ejecución (G7). |
+| Jornada conjunta | Un documento para dos sectores (p. ej. Reglas del juego E1 + PB2) suma en cada sector y una vez en el total. |
+| Fecha | Manda la del contenido del documento; mientras no se lea, la de la carpeta. Si difieren, alerta. |
+| Asistencias | Personas únicas por jornada (documento sin puntos; si no hay, nombre normalizado). |
+| Casa a casa | Capacitaciones = suma de temas por casa (máximo 4); casas capacitadas = casas únicas. Las planillas por parejas de temas del mismo día se unen. |
+| Personas y casas únicas | Una persona o casa alcanzada por varias actividades cuenta una vez en el total. |
+| Carpeta con `_Error.txt` | Se reporta como no verificable, nunca como cero. |
 
-- **SQL Editor:** pegue y ejecute, en orden, `supabase/migrations/20261028000001_esquema.sql`, `…0002_reglas.sql` y `…0003_seguridad.sql`.
-- **Supabase CLI:**
-  ```bash
-  supabase link --project-ref rdzrmxbyqhhgqramzmhm
-  npm run db:push      # verifica el proyecto antes de migrar y se detiene si no coincide
-  ```
+## Despliegue en Vercel
 
-En **Authentication → Providers → Email**, desactive «Allow new users to sign up». Las cuentas las crea el coordinador desde la app.
+Variables de entorno (tipo **Secret**, solo servidor; nunca con prefijo `VITE_`):
 
-**Primer coordinador:** cree el usuario en *Authentication → Users → Add user* (con «Auto Confirm») y ejecute en el SQL Editor:
+| Variable | Uso |
+|---|---|
+| `ANTHROPIC_API_KEY` | Clave de la API de Claude para leer las planillas |
+| `APP_ACCESS_KEY` | Clave que se escribe en el tablero para habilitar la lectura |
+| `SESSION_SECRET` | Cadena aleatoria de 64 caracteres para firmar la cookie de sesión |
+| `ANTHROPIC_MODEL` | Opcional; por defecto `claude-sonnet-5-5` |
 
-```sql
-insert into public.perfil (id, nombre, rol)
-select id, 'NOMBRE DEL COORDINADOR', 'coordinador' from auth.users where email = 'correo@dominio.com';
-```
+Sin estas variables el tablero funciona igual para contar jornadas; la lectura con IA queda deshabilitada y se pueden registrar conteos manuales.
 
-### 2. Repositorio y Vercel
+## Seguridad y datos personales
 
-1. Suba el contenido de esta carpeta a un repositorio **nuevo** de GitHub (no al de *reporte-diario*).
-2. En Vercel: *Add New → Project → Import* el repositorio. Framework: Next.js (se detecta solo).
-3. *Settings → Environment Variables* (Production y Preview):
+- La clave de la IA vive solo en la función `/api/leer`. El navegador recibe una cookie `HttpOnly; Secure; SameSite=Strict` firmada, válida 12 horas.
+- `/api/leer` exige sesión, valida la imagen, limita peticiones por IP (en memoria, por instancia) y devuelve solo campos filtrados.
+- Las imágenes de las planillas pasan por la API de Claude para transcribirse y no se guardan en el servidor. Nombres, documentos y teléfonos de beneficiarios quedan en el navegador de quien carga y en los respaldos que exporte: trátalos según la política de datos personales de GECELCA (Ley 1581 de 2012).
+- Cabeceras: CSP estricta, HSTS, `nosniff`, `frame-ancestors 'none'`, `noindex`.
 
-| Variable | Valor | Tipo |
-|---|---|---|
-| `NEXT_PUBLIC_SUPABASE_PROJECT_REF` | `rdzrmxbyqhhgqramzmhm` | pública |
-| `NEXT_PUBLIC_SUPABASE_URL` | `https://rdzrmxbyqhhgqramzmhm.supabase.co` | pública |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | clave `sb_publishable_…` | pública (protegida por RLS) |
-| `SUPABASE_SECRET_KEY` | clave `sb_secret_…` (Settings → API Keys) | **Sensitive**, solo servidor |
-
-4. Despliegue. Agregue el dominio de Vercel en Supabase → *Authentication → URL Configuration → Site URL*.
-
-### 3. Exportador (GitHub Actions)
-
-En el repositorio: *Settings → Secrets and variables → Actions → New repository secret*:
-
-- `SUPABASE_URL` = `https://rdzrmxbyqhhgqramzmhm.supabase.co`
-- `SUPABASE_PROJECT_REF` = `rdzrmxbyqhhgqramzmhm`
-- `SUPABASE_SECRET_KEY` = clave secreta
-
-El flujo `.github/workflows/exportar-paquetes.yml` revisa cada 10 minutos si hay paquetes en cola. También puede ejecutarse a mano en la pestaña *Actions*.
-
-### 4. Carga inicial
-
-1. Ingrese como coordinador → *Configuración*: contrato, contratista, plazo y **texto oficial de tratamiento de datos**.
-2. *Selección muestral*: cargue `Entregable_4_Analisis_Barrios_POT GECELCAV5.csv`.
-3. *Usuarios*: cree encuestadores y supervisores y asigne barrios.
-
-## Desarrollo local
+## Desarrollo
 
 ```bash
-cp .env.example .env.local   # complete con los valores del proyecto nuevo
 npm install
-npm run dev
-npm test                     # pruebas unitarias
-npm run typecheck
+npm run dev      # interfaz (sin /api)
+npm run build
 ```
-
-## Seguridad
-
-- Solo la clave **publicable** llega al navegador. La clave secreta se usa en dos rutas de servidor (`/api/encuestas/[id]/enviar`, `/api/usuarios`) y en el exportador.
-- RLS activa en las 14 tablas; políticas por rol (encuestador, supervisor, coordinador). El rol anónimo no tiene acceso.
-- Buckets `evidencias` y `exportaciones` privados; acceso con URL firmadas de 5–10 minutos.
-- Las evidencias, intentos cerrados y encuestas enviadas no pueden modificarse por usuarios ordinarios (triggers). Todos los cambios quedan en `auditoria`.
-- `.env*` excluidos del repositorio; source maps de producción desactivados.
-
-## Límites del plan Free de Supabase
-
-| Recurso | Free | Necesidad estimada |
-|---|---|---|
-| Almacenamiento de archivos | 1 GB | ~1,5–2,5 GB por cada 500 viviendas (evidencias) + igual tamaño por cada ZIP |
-| Base de datos | 500 MB | ~60 MB para 30.791 viviendas y sus encuestas |
-| Tamaño por archivo | 50 MB | ZIP dividido en volúmenes de ≤ 44 MB |
-| Pausa por inactividad | 7 días | — |
-| Copias de seguridad | No incluidas | Ver `docs/RESPALDOS.md` |
-
-Con el plan Free el almacenamiento se agota antes de completar el primer paquete. Para operación real se requiere el plan **Pro**.
-
-Más detalle: `docs/DECISIONES.md`, `docs/MANUAL_USUARIO.md`, `docs/PRUEBAS.md`, `docs/RESPALDOS.md`.
