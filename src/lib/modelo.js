@@ -328,12 +328,13 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
   for (const r of recs) {
     if (r.paths?.length > 1) alertas.push({ tipo: 'Archivo repetido', texto: `${r.nombre} está ${r.paths.length} veces en los ZIP (mismo contenido). Se cuenta una vez.`, sectores: r.clas.sectores });
   }
-  // Listas que el conteo automático no pudo leer (fotos de planillas, formatos distintos).
+  // Listas que el conteo automático no pudo leer bien (fotos de planillas, formatos distintos).
+  const paginaARevisar = (p) => !p.texto && !p.duplicadaDe && (p.revisar || (!p.tabla && !p.estimado && (p.blanco ?? 1) > 0.45));
   const porCorregir = recs.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && r.conteo && !r.manual && !r.lectura
     && enSector(r.clas.sectores) && enMes(mesDe(r))
     && !esEncuesta(r)
-    && (r.conteo.paginas || []).some((p) => !p.texto && !p.duplicadaDe && !p.tabla && !p.estimado && (p.blanco ?? 1) > 0.45));
-  for (const r of porCorregir) alertas.unshift({ tipo: 'Revisar conteo', texto: `${r.nombre} (${r.clas.tema}, ${r.clas.sectores.join(' + ')}): ${r.conteo.paginas.filter((p) => !p.texto && !p.duplicadaDe && !p.tabla && !p.estimado && (p.blanco ?? 1) > 0.45).map((p) => `pág. ${p.i}`).join(', ')} parece(n) planilla pero no se pudo contar (foto inclinada o formato distinto). Se contaron ${r.conteo.total}. Escribe el número correcto en Archivos y carga → Corregir.`, sectores: r.clas.sectores, fp: r.fp });
+    && (r.conteo.paginas || []).some(paginaARevisar));
+  for (const r of porCorregir) alertas.unshift({ tipo: 'Revisar conteo', texto: `${r.nombre} (${r.clas.tema}, ${r.clas.sectores.join(' + ')}): ${r.conteo.paginas.filter(paginaARevisar).map((p) => `pág. ${p.i}`).join(', ')} no se pudo(eron) contar con seguridad (foto inclinada o formato distinto). Se contaron ${totalConteo(r)}. Escribe el número correcto en Archivos y carga → Corregir.`, sectores: r.clas.sectores, fp: r.fp });
   const pendientes = visibles.filter((e) => e.pendientes).length;
   if (pendientes) supuestos.add(`${pendientes} jornada(s) con listas sin contar porque su ZIP no está cargado en esta sesión: vuelve a cargar los ZIP una vez y se cuentan solas.`);
   if (visibles.some((e) => /Encuesta iconogr/.test(e.tema) && e.auto)) supuestos.add('Encuesta iconográfica: cada hoja escaneada es una persona encuestada.');

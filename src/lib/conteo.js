@@ -7,7 +7,7 @@ const UMBRAL_TINTA = 150; // gris < 150 = tinta
 
 // Umbral adaptativo: compara cada píxel con el promedio de su vecindario (31 px), para que
 // las fotos de planillas con sombras o líneas grises también se lean.
-function mascara(imageData) {
+export function mascara(imageData) {
   const { data, width: W, height: H } = imageData;
   const g = new Float32Array(W * H);
   for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = data[j] * 0.299 + data[j + 1] * 0.587 + data[j + 2] * 0.114;
@@ -119,14 +119,106 @@ function contarRenglones({ m, W, H }) {
   return bloques.filter(([a, b]) => b - a >= 14 && b - a <= 90).length;
 }
 
+// Registros de recepción (renglones altos, líneas finas, escritura que cruza las líneas):
+// 1) confirma que la página tiene una rejilla de renglones con paso regular (si no, es otra hoja: 0);
+// 2) cuenta los bloques de escritura bajo el encabezado; un bloque alto que ocupa varios renglones
+//    se divide por el paso de la rejilla.
+export function contarRejilla({ m, W, H }, L, { exigirColumnas = true } = {}) {
+  const xa = Math.floor(W * 0.05), xb = Math.floor(W * 0.95);
+  const perfil = (mm) => { const p = new Float64Array(H); for (let y = 0; y < H; y++) { let t = 0; for (let x = xa; x < xb; x++) t += mm[y * W + x]; p[y] = t / (xb - xa); } return p; };
+  const pl = perfil(L || m);
+  // líneas finas: picos angostos que sobresalen de su vecindario
+  const picos = [];
+  for (let y = 10; y < H - 11; y++) {
+    if (pl[y] < pl[y - 1] || pl[y] < pl[y + 1]) continue;
+    let izq = 1, der = 1;
+    for (let k = 3; k <= 10; k++) { izq = Math.min(izq, pl[y - k]); der = Math.min(der, pl[y + k]); }
+    if (pl[y] - Math.max(izq, der) > 0.08) {
+      if (picos.length && y - picos[picos.length - 1] <= 6) continue;
+      picos.push(y);
+    }
+  }
+  // paso de la rejilla: la serie más larga de picos con separación regular
+  let paso = 0, largo = 0, finRejilla = 0;
+  for (let i = 0; i < picos.length; i++) {
+    for (let j = i + 1; j < picos.length; j++) {
+      const d = picos[j] - picos[i];
+      if (d < 0.035 * H || d > 0.1 * H) continue;
+      let n = 1, y = picos[j];
+      while (true) {
+        const sig = picos.find((q) => Math.abs(q - (y + d)) <= 0.12 * d);
+        if (sig === undefined) break;
+        n++; y = sig;
+      }
+      if (n > largo) { largo = n; paso = d; finRejilla = y; }
+    }
+  }
+  if (largo < 4 || !paso) return { filas: 0, revisar: !exigirColumnas }; // sin rejilla de renglones
+  // La tabla del registro tiene columnas que bajan casi toda la hoja; las actas no.
+  const LL = L || m;
+  const ya = Math.floor(H * 0.2), yb = Math.floor(H * 0.95);
+  // Columnas: líneas casi verticales; se prueba una pequeña inclinación porque las fotos
+  // de la hoja tienen perspectiva.
+  let columnasLargas = 0;
+  for (let x = xa; x < xb; x += 2) {
+    let mejorT = 0;
+    for (let k = -7; k <= 7; k++) {
+      const pend = k * 0.01;
+      let t = 0;
+      for (let y = ya; y < yb; y += 2) {
+        const xx = Math.round(x + pend * (y - ya));
+        if (xx < 3 || xx >= W - 3) continue;
+        const r = y * W + xx;
+        if (LL[r] || LL[r - 1] || LL[r + 1] || LL[r - 2] || LL[r + 2]) t++;
+      }
+      if (t > mejorT) mejorT = t;
+    }
+    if (mejorT / ((yb - ya) / 2) > 0.45) { columnasLargas++; x += 10; }
+  }
+  if (columnasLargas < 3 && exigirColumnas) return { filas: 0 };
+  const revisar = columnasLargas < 3; // hoja fotografiada con perspectiva: conteo aproximado
+  // bloques de escritura bajo el encabezado
+  // escritura sin la columna "Nº" (números impresos a la izquierda)
+  const pm = new Float64Array(H);
+  const xn = Math.floor(W * 0.13);
+  for (let y = 0; y < H; y++) { let t = 0; for (let x = xn; x < xb; x++) t += m[y * W + x]; pm[y] = t / (xb - xn); }
+  const y0 = Math.floor(H * 0.22), y1 = Math.min(Math.floor(H * 0.96), finRejilla + Math.floor(0.3 * paso));
+  const umbral = 0.012;
+  const bloques = [];
+  let ini = -1, ult = -100;
+  for (let y = y0; y < y1; y++) {
+    if (pm[y] > umbral) { if (ini < 0 || y - ult > 4) { if (ini >= 0) bloques.push([ini, ult]); ini = y; } ult = y; }
+  }
+  if (ini >= 0) bloques.push([ini, ult]);
+  // unir pedazos de un mismo renglón (nombre escrito en dos líneas) y dividir bloques altos
+  const unidos = [];
+  for (const bl of bloques) {
+    if (bl[1] - bl[0] < 10) continue;
+    const prev = unidos[unidos.length - 1];
+    if (prev && bl[0] - prev[1] < 0.25 * paso && bl[1] - prev[0] < 0.9 * paso) prev[1] = bl[1];
+    else unidos.push([...bl]);
+  }
+  let filas = 0;
+  for (const [a, b] of unidos) {
+    const h = b - a;
+    if (h < 0.2 * paso) continue;
+    filas += Math.max(1, Math.round(h / paso));
+  }
+  return { filas, revisar };
+}
+
 // Analiza una página ya rasterizada (ImageData, lado mayor ~1400 px).
-export function contarFilasPagina(imageData, { renglones = false } = {}) {
+export function contarFilasPagina(imageData, { renglones = false, pagina = 1 } = {}) {
   let img = mascara(imageData);
   const blanco = img.blanco; // fracción de papel blanco: alta en formatos, baja en fotos de personas
   let imgFinal = null;
-  const respaldo = () => (renglones && blanco > 0.8 && imgFinal
-    ? { filas: contarRenglones(imgFinal), tabla: false, estimado: true, blanco }
-    : { filas: 0, tabla: false, blanco });
+  let linFinal = null;
+  // En los registros de recepción la página 1 es el acta (formulario): ahí se exige la tabla completa.
+  const respaldo = () => {
+    if (!(renglones && blanco > 0.8 && imgFinal)) return { filas: 0, tabla: false, blanco };
+    const r = contarRejilla(imgFinal, linFinal, { exigirColumnas: pagina === 1 });
+    return { filas: r.filas, tabla: false, estimado: true, revisar: !!r.revisar, blanco };
+  };
 
   // 1. Orientación (0° o 90°) y enderezado fino (±3°) por máxima nitidez de la proyección horizontal.
   let mejor = null;
@@ -150,6 +242,7 @@ export function contarFilasPagina(imageData, { renglones = false } = {}) {
   lin = enderezar(lin, mejor.a);
   const { m, W, H } = img;
   imgFinal = img;
+  linFinal = lin.m;
   const L = lin.m; // líneas: máscara sensible; tinta: máscara normal
 
   // 2. Líneas horizontales.
@@ -255,11 +348,13 @@ export function contarFilasPagina(imageData, { renglones = false } = {}) {
   if (medidas.length < 5) return respaldo();
   // Encabezado impreso: "No." en negrilla con mucha más tinta que el número de la fila siguiente.
   if (medidas.length > 1 && medidas[0].tintaNo > 0.14 && medidas[0].tintaNo > 1.6 * Math.max(medidas[1].tintaNo, 0.01)) medidas.shift();
+  // Registro de recepción: 10 renglones por hoja; si aparecen 11 bandas, la primera es el encabezado.
+  else if (renglones && medidas.length === 11) medidas.shift();
   const filas = medidas.filter((x) => x.tinta > 0.05 || (x.tinta > 0.02 && x.frac < 0.6)).length;
   // Filas altas (formatos de recepción con renglones dobles): la escritura cruza las líneas,
   // así que se toma el mayor entre filas con tinta y renglones de escritura.
   if (renglones && p > 0.035 * H) {
-    const nr = contarRenglones(img);
+    const nr = contarRejilla(img, L).filas || 0;
     if (nr > filas && nr <= medidas.length) return { filas: nr, filasImpresas: medidas.length, tabla: true, estimado: true, giro: mejor.rot, angulo: mejor.a, blanco };
   }
   return { filas, filasImpresas: medidas.length, tabla: true, giro: mejor.rot, angulo: mejor.a, blanco };

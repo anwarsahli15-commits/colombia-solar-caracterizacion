@@ -139,8 +139,8 @@ export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
       if (previa >= 0) {
         paginas.push({ i, duplicadaDe: previa + 1, filas: 0 });
       } else {
-        const r = contarFilasPagina(ctx.getImageData(0, 0, canvas.width, canvas.height), { renglones });
-        paginas.push({ i, filas: r.filas, tabla: r.tabla, estimado: !!r.estimado, filasImpresas: r.filasImpresas || 0, giro: r.giro || 0, blanco: Math.round((r.blanco || 0) * 100) / 100 });
+        const r = contarFilasPagina(ctx.getImageData(0, 0, canvas.width, canvas.height), { renglones, pagina: i });
+        paginas.push({ i, filas: r.filas, tabla: r.tabla, estimado: !!r.estimado, revisar: !!r.revisar, filasImpresas: r.filasImpresas || 0, giro: r.giro || 0, blanco: Math.round((r.blanco || 0) * 100) / 100 });
       }
       canvas.width = 0; canvas.height = 0;
       page.cleanup();
