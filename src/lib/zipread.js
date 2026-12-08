@@ -14,12 +14,30 @@ function nombreEntrada(e) {
 }
 
 const hex = (n) => (n >>> 0).toString(16).padStart(8, '0');
-const RUTA_INSEGURA = /(^|\/)\.\.(\/|$)|^\//;
+// Rutas que intentan salir de la carpeta (.., /, \, C:) o con caracteres de control.
+const RUTA_INSEGURA = /(^|[\/\\])\.\.([\/\\]|$)|^[\/\\]|^[a-zA-Z]:|[\u0000-\u001f]/;
+
+// Límites de seguridad (ZIP bombs, anidamiento infinito, archivos desmesurados).
+export const LIMITES = {
+  profundidad: 3, // ZIP dentro de ZIP dentro de ZIP
+  zipInterno: 1024 * 1048576, // un ZIP interno se descomprime en memoria: máximo 1 GB
+  archivo: 600 * 1048576, // un PDF o imagen de más de 600 MB no se procesa
+  razon: 200, // más de 200 veces su tamaño comprimido, y por encima de 50 MB: sospechoso
+  razonMinimo: 50 * 1048576,
+};
+export function motivoRechazo(nombre, usize, csize) {
+  if (RUTA_INSEGURA.test(nombre)) return 'ruta insegura';
+  if (usize > LIMITES.archivo && !/\.zip$/i.test(nombre)) return `demasiado grande (${Math.round(usize / 1048576)} MB)`;
+  if (/\.zip$/i.test(nombre) && usize > LIMITES.zipInterno) return `ZIP interno demasiado grande (${Math.round(usize / 1048576)} MB)`;
+  if (csize > 0 && usize > LIMITES.razonMinimo && usize / csize > LIMITES.razon) return `comprimido de forma sospechosa (${Math.round(usize / csize)}:1)`;
+  return null;
+}
 
 // Recorre las entradas de un ZIP. onEntrada({ruta, tam, fp, leerBlob}) por cada archivo.
 // Devuelve { modo: 'normal'|'recuperado', avisos: [] }.
 export async function recorrerZip(blob, prefijo, onEntrada, opciones = {}) {
   const avisos = [];
+  const nivel = opciones.nivel || 0;
   let entradas;
   let reader;
   try {
@@ -35,13 +53,15 @@ export async function recorrerZip(blob, prefijo, onEntrada, opciones = {}) {
     if (opciones.cancelado?.()) break;
     if (e.directory) continue;
     const nombre = nombreEntrada(e);
-    if (RUTA_INSEGURA.test(nombre)) { avisos.push(`Ruta insegura ignorada: ${nombre}`); continue; }
+    const rechazo = motivoRechazo(nombre, e.uncompressedSize || 0, e.compressedSize || 0);
+    if (rechazo) { avisos.push(`Archivo ignorado (${rechazo}): ${nombre.slice(0, 200)}`); continue; }
     const ruta = prefijo ? `${prefijo}/${nombre}` : nombre;
     const leerBlob = () => e.getData(new BlobWriter());
     if (/\.zip$/i.test(nombre)) {
+      if (nivel + 1 > LIMITES.profundidad) { avisos.push(`ZIP anidado demasiado profundo, ignorado: ${ruta}`); continue; }
       try {
         const interno = await leerBlob();
-        const r = await recorrerZip(interno, ruta.replace(/\.zip$/i, ''), onEntrada, opciones);
+        const r = await recorrerZip(interno, ruta.replace(/\.zip$/i, ''), onEntrada, { ...opciones, nivel: nivel + 1 });
         avisos.push(...r.avisos);
       } catch {
         avisos.push(`No se pudo abrir el ZIP interno ${ruta}`);
@@ -107,7 +127,9 @@ async function recuperarZipTruncado(blob, prefijo, onEntrada, avisos, opciones) 
       fin = inicio + csize + 16;
     }
     if (inicio + csize > blob.size) { avisos.push(`El archivo ${nombre} quedó cortado y no se pudo recuperar.`); break; }
-    if (!nombre.endsWith('/') && !RUTA_INSEGURA.test(nombre)) {
+    const rechazo = motivoRechazo(nombre, usize, csize);
+    if (rechazo && !nombre.endsWith('/')) avisos.push(`Archivo ignorado (${rechazo}): ${nombre.slice(0, 200)}`);
+    if (!nombre.endsWith('/') && !rechazo) {
       const datos = blob.slice(inicio, inicio + csize);
       const leerBlob = async () => {
         if (metodo === 0) return datos;

@@ -17,11 +17,13 @@ export default function Resumen({ m, ir, elegirMes }) {
         <p className="aviso-caja aviso">{sinContar} jornada(s) tienen listas sin contar porque su ZIP no está cargado en esta sesión. Carga los ZIP en “Archivos y carga” y se cuentan solas.</p>
       )}
       {m.porCorregir.length > 0 && (
-        <p className="aviso-caja aviso">{m.porCorregir.length} lista(s) tienen páginas que no pasaron la auditoría automática (los dos métodos de conteo no coinciden o hay dos listas en la imagen). <a href="#/verificacion">Revisarlas y escribir el número real</a>. Las demás quedaron verificadas.</p>
+        <p className="aviso-caja aviso">{m.porCorregir.length} lista(s) tienen páginas que no pasaron la auditoría automática: su número es provisional. <a href="#/verificacion">Revisarlas en Verificación</a>.</p>
       )}
       <section aria-label="Asistentes del componente 8" className="rejilla">
         <Kpi oscuro titulo="Asistentes · Componente 8" valor={m.total.asistencias} origen="calculado"
-          nota="Personas registradas en las listas de asistencia de todas las actividades" />
+          nota={m.total.filasProvisionales || m.total.paginasError || m.total.filasEnDuda
+            ? `${fmt(m.total.filasVerificadas)} filas verificadas · ${fmt(m.total.filasProvisionales)} provisionales por revisar${m.total.filasEnDuda ? ` · ${fmt(m.total.filasEnDuda)} en posibles duplicados (no sumadas)` : ''}${m.total.paginasError ? ` · ${fmt(m.total.paginasError)} páginas con error (no sumadas)` : ''}`
+            : 'Personas registradas en las listas de asistencia de todas las actividades'} />
         {['8.1', '8.2', '8.3'].map((s) => (
           <Kpi key={s} punto={COLOR_SUB[s]} titulo={`${s} ${NOMBRE_SUB[s]}`} valor={m.porSub[s].asistencias} origen="calculado"
             nota={`asistentes · ${m.temas.filter((t) => t.sub === s).length} temas`}

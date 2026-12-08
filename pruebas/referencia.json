@@ -1,0 +1,473 @@
+{
+ "descripcion": "Conteo de referencia por página, hecho por inspección visual de cada imagen (Claude, 7 dic 2026). Pendiente de confirmación por una persona. Las rutas son relativas a la carpeta raíz de los ZIP del consorcio; las imágenes no se incluyen en el repositorio porque contienen datos personales.",
+ "casos": [
+  {
+   "id": "E1-mesa-0107-p2",
+   "conjunto": "ajuste",
+   "archivo": "Etapa 1/ACTA DE MESA DE AYUDA/2. ACTA TU MESA DE AYUDA 8.3.2 - 8.1.1  Etapa 1 - 01 JULIO.pdf",
+   "pagina": 2,
+   "filas": 20,
+   "formato": "FO-SOC-004 (28 filas)",
+   "nota": ""
+  },
+  {
+   "id": "PB2-mesa-2606-p2",
+   "conjunto": "ajuste",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA MESA DE AYUDA/1. TU MESA DE AYUDA 8.3.2 - 8.1.1 PB2 y E1 - 26 JUNIO.pdf",
+   "pagina": 2,
+   "filas": 16,
+   "formato": "FO-SOC-004 (28 filas)",
+   "nota": ""
+  },
+  {
+   "id": "PB2-mesa-2606-p5",
+   "conjunto": "ajuste",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA MESA DE AYUDA/1. TU MESA DE AYUDA 8.3.2 - 8.1.1 PB2 y E1 - 26 JUNIO.pdf",
+   "pagina": 5,
+   "filas": 15,
+   "formato": "FO-SOC-004 (28 filas)",
+   "nota": "filas sueltas con huecos; números de casa en Comunidad"
+  },
+  {
+   "id": "E1-taller-p3",
+   "conjunto": "ajuste",
+   "archivo": "Etapa 1/ACTA TALLER DE INQUIETUDES/1ACTAT~1.PDF",
+   "pagina": 3,
+   "filas": 17,
+   "formato": "FO-SOC-004 (28 filas)",
+   "nota": "hoja doblada abajo"
+  },
+  {
+   "id": "E1-taller-p4",
+   "conjunto": "ajuste",
+   "archivo": "Etapa 1/ACTA TALLER DE INQUIETUDES/1ACTAT~1.PDF",
+   "pagina": 4,
+   "filas": 15,
+   "formato": "FO-SOC-004 (28 filas)",
+   "nota": "marcas sueltas, hoja doblada"
+  },
+  {
+   "id": "PB1-firmware-p2",
+   "conjunto": "ajuste",
+   "archivo": "Parque de Bolivar 1 PB1/ACTA ACTUALIZACION FIRMWARE/20260808-PB1-FW01.pdf",
+   "pagina": 2,
+   "filas": 13,
+   "formato": "Gecelca 17 filas",
+   "nota": ""
+  },
+  {
+   "id": "PB1-transicion-p2",
+   "conjunto": "ajuste",
+   "archivo": "Parque de Bolivar 1 PB1/ACTA TRANSICION ENERGETICA/5. ACTA TRANSICI#U00d3N ENERGETICA 8.1.1 Parques de Bolivar 1 -18 de junio 2026.pdf",
+   "pagina": 2,
+   "filas": 21,
+   "formato": "FO-SOC-004 (28 filas)",
+   "nota": "foto curvada; fila 15 vacía"
+  },
+  {
+   "id": "CC-PB1-1811-p1",
+   "conjunto": "ajuste",
+   "archivo": "8.2 Capacitación/8.2.1/Parque Bolivar 1/CAPACITACIONES CASA A CASA/02. Noviembre/18 de noviembre/LISTADO DE ASISTENCIAS/LISTADO DE ASISTENCIA 18 NOV.pdf",
+   "pagina": 1,
+   "filas": 3,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": "página girada 90°"
+  },
+  {
+   "id": "CC-PB1-3009-p1",
+   "conjunto": "ajuste",
+   "archivo": "8.2 Capacitación/8.2.1/Parque Bolivar 1/CAPACITACIONES CASA A CASA/00.Septiembre/30 de septiembre/LISTADO DE ASISTENCIA/30 sept pb1 barrido.pdf",
+   "pagina": 1,
+   "filas": 8,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": "dos listas en la misma imagen (3 + 5)"
+  },
+  {
+   "id": "CC-PB2-0909-p4",
+   "conjunto": "ajuste",
+   "archivo": "8.2 Capacitación/8.2.1/Parque de Bolivar 2/CAPACITACIONES CASA A CASA/00. Septiembre/09 de septiembre/LISTADO DE ASISTENCIA/LISTADO DE ASISTENCIA.pdf",
+   "pagina": 4,
+   "filas": 7,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": "línea vertical espuria"
+  },
+  {
+   "id": "CC-PB2-2609-p1",
+   "conjunto": "ajuste",
+   "archivo": "8.2 Capacitación/8.2.1/Parque de Bolivar 2/CAPACITACIONES CASA A CASA/00. Septiembre/26 de septiembre/LISTADO DE ASISTENCIA/26 sept pb2 virtual.pdf",
+   "pagina": 1,
+   "filas": 9,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": ""
+  },
+  {
+   "id": "CC-E1-2909-p3",
+   "conjunto": "ajuste",
+   "archivo": "8.2 Capacitación/8.2.1/Etapa 1/CAPACITACIONES CASA A CASA/SEPTIEMBRE/29 de septiembre/LISTADO DE ASISTENCIA/listado de asistencia 29092026 etapa 1.pdf",
+   "pagina": 3,
+   "filas": 11,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": "trazo suelto en fila vacía"
+  },
+  {
+   "id": "CC-PB1-1809-p1",
+   "conjunto": "ajuste",
+   "archivo": "8.2 Capacitación/8.2.1/Parque Bolivar 1/CAPACITACIONES CASA A CASA/00.Septiembre/18 de septiembre/LISTADO DE ASISTENCIA/LISTADO DE ASISTENCIA.pdf",
+   "pagina": 1,
+   "filas": 5,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": "encabezado alto"
+  },
+  {
+   "id": "CC-PB1-1609-p1",
+   "conjunto": "ajuste",
+   "archivo": "8.2 Capacitación/8.2.1/Parque Bolivar 1/CAPACITACIONES CASA A CASA/00.Septiembre/16 de septiembre/LISTADO DE ASISTENCIA/LISTADO DE ASISTENCIA.pdf",
+   "pagina": 1,
+   "filas": 11,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": ""
+  },
+  {
+   "id": "CC-PB1-0809-p7",
+   "conjunto": "ajuste",
+   "archivo": "8.2 Capacitación/8.2.1/Parque Bolivar 1/CAPACITACIONES CASA A CASA/00.Septiembre/08 de septiembre/LISTADO DE ASISTENCIA/LISTADO DE ASISTENCIA.pdf",
+   "pagina": 7,
+   "filas": 11,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": "la misma hoja fotografiada dos veces: 11 filas únicas"
+  },
+  {
+   "id": "7A-0707",
+   "conjunto": "ajuste",
+   "archivo": "abril/7 de abril/ACTA DE PRESENTACION/1. ACTA DE REUNI#U00d3N - 8.1.1. - 7 de Julio.pdf",
+   "pagina": null,
+   "filas": 109,
+   "formato": "Gecelca acta 19 filas",
+   "nota": "total del archivo"
+  },
+  {
+   "id": "7A-0807",
+   "conjunto": "ajuste",
+   "archivo": "abril/7 de abril/ACTA DE PRESENTACION/2. ACTA PRESENTACI#U00d3N DEL PROGRAMA 7DA - 8.1.1 Barrio 7 de Abril - 8 de Julio.pdf",
+   "pagina": null,
+   "filas": 61,
+   "formato": "Gecelca acta 19 filas",
+   "nota": "total del archivo"
+  },
+  {
+   "id": "7A-0907",
+   "conjunto": "ajuste",
+   "archivo": "abril/7 de abril/ACTA DE PRESENTACION/3. ACTA DE REUNI#U00d3N 20260709-7A-PP01 8.1.1. - 9 julio.pdf",
+   "pagina": null,
+   "filas": 88,
+   "formato": "Gecelca acta 19 filas",
+   "nota": "total del archivo"
+  },
+  {
+   "id": "7A-0907-p8",
+   "conjunto": "ajuste",
+   "archivo": "abril/7 de abril/ACTA DE PRESENTACION/3. ACTA DE REUNI#U00d3N 20260709-7A-PP01 8.1.1. - 9 julio.pdf",
+   "pagina": 8,
+   "filas": 4,
+   "formato": "FO-SOC-004 (continuación 16-30)",
+   "nota": "encabezado escrito a mano"
+  },
+  {
+   "id": "PB2-taller-p2",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA TALLER DE INQUIETUDES/ACTA DE TALLER DE INQUIETUDES.PDF",
+   "pagina": 2,
+   "filas": 16,
+   "formato": "FO-SOC-004 (28 filas)",
+   "nota": "mismo archivo que el taller de Etapa 1; página no revisada al ajustar"
+  },
+  {
+   "id": "PB2-brechas-p2",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA CIERRE DE BRECHAS/LISTADO DE ASISTENCIA.PDF",
+   "pagina": 2,
+   "filas": 14,
+   "formato": "FO-SOC-004 (17/28 filas)",
+   "nota": ""
+  },
+  {
+   "id": "PB2-brechas-p3",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA CIERRE DE BRECHAS/LISTADO DE ASISTENCIA.PDF",
+   "pagina": 3,
+   "filas": 16,
+   "formato": "FO-SOC-004 (17/28 filas)",
+   "nota": ""
+  },
+  {
+   "id": "PB2-brechas-p4",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA CIERRE DE BRECHAS/LISTADO DE ASISTENCIA.PDF",
+   "pagina": 4,
+   "filas": 17,
+   "formato": "FO-SOC-004 (17/28 filas)",
+   "nota": ""
+  },
+  {
+   "id": "PB2-brechas-p5",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA CIERRE DE BRECHAS/LISTADO DE ASISTENCIA.PDF",
+   "pagina": 5,
+   "filas": 15,
+   "formato": "FO-SOC-004 (17/28 filas)",
+   "nota": ""
+  },
+  {
+   "id": "PB2-abc-p2",
+   "conjunto": "ajuste",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA ABC FACTURAS/8. ACTA ABC DE LA FACTURA 8.1.1 - 8.3.7 Parques de Bolivar 2 - 10 de julio 2026.pdf",
+   "pagina": 2,
+   "filas": 28,
+   "formato": "FO-SOC-004 (28 filas)",
+   "nota": "las 28 filas llenas; pasó al conjunto de ajuste: se usó para depurar el motor (antes era de evaluación)"
+  },
+  {
+   "id": "PB2-firmware-p2",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTUALIZACI#U00d3N FIRWARE/ACTA SOCIALIZACI#U00d3N FIRMWARE PB2.pdf",
+   "pagina": 2,
+   "filas": 17,
+   "formato": "Gecelca 17 filas",
+   "nota": ""
+  },
+  {
+   "id": "PB2-entrega-2010-p1",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/CUIDEMOS NUESTRO SISTEMA VISITAS CASA A CASA/OCTUBRE/ACTA ENTREGA DE MATERIAL 20 OCT.pdf",
+   "pagina": 1,
+   "filas": 0,
+   "formato": "Acta de entrega (material)",
+   "nota": "tabla de material, no de personas"
+  },
+  {
+   "id": "PB2-entrega-2010-p2",
+   "conjunto": "ajuste",
+   "archivo": "Parques de Bolivar 2 PB2/CUIDEMOS NUESTRO SISTEMA VISITAS CASA A CASA/OCTUBRE/ACTA ENTREGA DE MATERIAL 20 OCT.pdf",
+   "pagina": 2,
+   "filas": 4,
+   "formato": "Registro de recepción (10 renglones)",
+   "nota": "pasó al conjunto de ajuste: su resultado motivó la regla de registros de recepción"
+  },
+  {
+   "id": "E1-mesa-1408-p2",
+   "conjunto": "ajuste",
+   "archivo": "Etapa 1/ACTA DE MESA DE AYUDA/ACTA TU MESA DE AYUDA 14 AGOSTO.pdf",
+   "pagina": 2,
+   "filas": 1,
+   "formato": "Gecelca 17 filas",
+   "nota": "una sola fila llena; pasó al conjunto de ajuste: se usó para depurar el motor (antes era de evaluación)"
+  },
+  {
+   "id": "MUK-2706-p2",
+   "conjunto": "evaluacion",
+   "archivo": "mukura/Mukura/ACTA PRESENTACION DEL PROGRAMA/3. ACTA PRESENTACI#U00d3N DEL PROGRAMA 8.1.1 Mukura 27 junio 2026.pdf",
+   "pagina": 2,
+   "filas": 17,
+   "formato": "FO-SOC-004 (28 filas)",
+   "nota": ""
+  },
+  {
+   "id": "MUK-2606J2-p2",
+   "conjunto": "evaluacion",
+   "archivo": "mukura/Mukura/ACTA PRESENTACION DEL PROGRAMA/2. PRESENTACI#U00d3N DEL PROGRAMA - 8.1.1 Mukura 26 junio 2026 Jornada 2.pdf",
+   "pagina": 2,
+   "filas": 15,
+   "formato": "FO-SOC-004 (15 filas visibles)",
+   "nota": ""
+  },
+  {
+   "id": "MUK-2606J2-p3",
+   "conjunto": "evaluacion",
+   "archivo": "mukura/Mukura/ACTA PRESENTACION DEL PROGRAMA/2. PRESENTACI#U00d3N DEL PROGRAMA - 8.1.1 Mukura 26 junio 2026 Jornada 2.pdf",
+   "pagina": 3,
+   "filas": 4,
+   "formato": "FO-SOC-004 (continuación 16-35)",
+   "nota": ""
+  },
+  {
+   "id": "PB1-incidentes-p2",
+   "conjunto": "evaluacion",
+   "archivo": "8.1.2/PARQUES DE BOLIVAR 1/ACTA SOCIALIZACION DE INSIDENTES/ACTA INCIDENTES CONSORCIO.pdf",
+   "pagina": 2,
+   "filas": 13,
+   "formato": "Gecelca 17 filas",
+   "nota": ""
+  },
+  {
+   "id": "CC-E1-2810-p1",
+   "conjunto": "evaluacion",
+   "archivo": "8.2 Capacitación/8.2.1/Etapa 1/CAPACITACIONES CASA A CASA/OCTUBRE/28 de octubre/Etapa 1 28 octubre.pdf",
+   "pagina": 1,
+   "filas": 7,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": "misma persona en filas 3 y 4 (mismo documento): 7 filas, 6 personas"
+  },
+  {
+   "id": "CC-E1-2810-p2",
+   "conjunto": "evaluacion",
+   "archivo": "8.2 Capacitación/8.2.1/Etapa 1/CAPACITACIONES CASA A CASA/OCTUBRE/28 de octubre/Etapa 1 28 octubre.pdf",
+   "pagina": 2,
+   "filas": 1,
+   "formato": "Gecelca casa a casa 17 filas",
+   "nota": ""
+  },
+  {
+   "id": "PB2-taller-p5-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA TALLER DE INQUIETUDES/ACTA DE TALLER DE INQUIETUDES.PDF",
+   "pagina": 5,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB2-taller-p6-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA TALLER DE INQUIETUDES/ACTA DE TALLER DE INQUIETUDES.PDF",
+   "pagina": 6,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB2-brechas-p6-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA CIERRE DE BRECHAS/LISTADO DE ASISTENCIA.PDF",
+   "pagina": 6,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB2-brechas-p7-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA CIERRE DE BRECHAS/LISTADO DE ASISTENCIA.PDF",
+   "pagina": 7,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB2-abc-p3-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA ABC FACTURAS/8. ACTA ABC DE LA FACTURA 8.1.1 - 8.3.7 Parques de Bolivar 2 - 10 de julio 2026.pdf",
+   "pagina": 3,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB2-solecito-p2-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA SOL SOLECITO/7. ACTA SOL SOLECITO 8.1.1 - 8.1.2 - 8.2.4  Parque de Bolivar 2 - 26 de junio 2026.pdf",
+   "pagina": 2,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB2-solecito-p3-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA SOL SOLECITO/7. ACTA SOL SOLECITO 8.1.1 - 8.1.2 - 8.2.4  Parque de Bolivar 2 - 26 de junio 2026.pdf",
+   "pagina": 3,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB2-solecito-p4-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTA SOL SOLECITO/7. ACTA SOL SOLECITO 8.1.1 - 8.1.2 - 8.2.4  Parque de Bolivar 2 - 26 de junio 2026.pdf",
+   "pagina": 4,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB2-firmware-p3-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTUALIZACI#U00d3N FIRWARE/ACTA SOCIALIZACI#U00d3N FIRMWARE PB2.pdf",
+   "pagina": 3,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB2-firmware-p4-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Parques de Bolivar 2 PB2/ACTUALIZACI#U00d3N FIRWARE/ACTA SOCIALIZACI#U00d3N FIRMWARE PB2.pdf",
+   "pagina": 4,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "E1-mesa-1408-p3-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Etapa 1/ACTA DE MESA DE AYUDA/ACTA TU MESA DE AYUDA 14 AGOSTO.pdf",
+   "pagina": 3,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "E1-mesa-1908-p2-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Etapa 1/ACTA DE MESA DE AYUDA/ACTA MESA DE AYUDA 19 AGOSTO.pdf",
+   "pagina": 2,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "E1-solecito-p2-foto",
+   "conjunto": "evaluacion",
+   "archivo": "Etapa 1/ACTA SOL SOLECITO/2. ACTA SOL SOLECITO 8.1.1 - 8.1.2 - 8.2.4 ETAPA 1 - 26 DE JUNIO.pdf",
+   "pagina": 2,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "MUK-2606J2-p4-foto",
+   "conjunto": "evaluacion",
+   "archivo": "mukura/Mukura/ACTA PRESENTACION DEL PROGRAMA/2. PRESENTACI#U00d3N DEL PROGRAMA - 8.1.1 Mukura 26 junio 2026 Jornada 2.pdf",
+   "pagina": 4,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "MUK-2606J2-p5-foto",
+   "conjunto": "evaluacion",
+   "archivo": "mukura/Mukura/ACTA PRESENTACION DEL PROGRAMA/2. PRESENTACI#U00d3N DEL PROGRAMA - 8.1.1 Mukura 26 junio 2026 Jornada 2.pdf",
+   "pagina": 5,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB1-incidentes-p3-foto",
+   "conjunto": "evaluacion",
+   "archivo": "8.1.2/PARQUES DE BOLIVAR 1/ACTA SOCIALIZACION DE INSIDENTES/ACTA INCIDENTES CONSORCIO.pdf",
+   "pagina": 3,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  },
+  {
+   "id": "PB1-incidentes-p4-foto",
+   "conjunto": "evaluacion",
+   "archivo": "8.1.2/PARQUES DE BOLIVAR 1/ACTA SOCIALIZACION DE INSIDENTES/ACTA INCIDENTES CONSORCIO.pdf",
+   "pagina": 4,
+   "filas": 0,
+   "formato": "Foto del evento",
+   "nota": "sin lista"
+  }
+ ]
+}

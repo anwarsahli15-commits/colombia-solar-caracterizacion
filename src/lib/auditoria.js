@@ -1,103 +1,163 @@
-// Auditoría automática del conteo, sin IA y sin costo. Corre sola al cargar los ZIP.
-// Cada página de una lista se cuenta con dos métodos independientes (ver conteo.js):
-//   A · cantidad de tinta en nombre y documento
-//   B · trazos de letra a mano sobre la plantilla impresa de la columna
-// y se revisa lo que una persona revisaría: dos tablas en la misma imagen, filas sueltas lejos
-// del resto, la misma hoja escaneada dos veces (en el mismo archivo o en otro de la misma jornada).
-import { eventKey } from './classify.js';
+// Auditoría del conteo de cada página: estado, confianza, duplicados y decisiones humanas.
+// Corre en el navegador, sin IA y sin costo. Principio: la app no da por verificada una cifra
+// solo porque dos métodos coinciden; exige además que la estructura de la tabla se haya leído
+// completa, que no haya filas dudosas ni firmas sin nombre y que la imagen tenga buena calidad.
+// Si la evidencia no alcanza, la página va a revisión humana.
 
 export const ESTADOS = {
-  verificada: { texto: 'Verificada', tono: 'ok', ayuda: 'Los dos métodos de conteo dan el mismo número.' },
-  revisar: { texto: 'Revisar', tono: 'error', ayuda: 'Los métodos no coinciden o la página tiene algo raro (dos tablas, filas sueltas, foto inclinada). Mírala y escribe el número real.' },
-  unMetodo: { texto: 'Un método', tono: 'aviso', ayuda: 'Formato sin tabla regular (registro de entrega): se contó con un solo método.' },
-  corregida: { texto: 'Corregida a mano', tono: 'ok', ayuda: 'Número escrito por una persona después de mirar la página.' },
-  repetida: { texto: 'Hoja repetida', tono: '', ayuda: 'Es la misma hoja de otra página o de otro archivo de la misma jornada: no se cuenta dos veces.' },
-  sinLista: { texto: 'Sin lista', tono: '', ayuda: 'Página sin asistentes (foto del evento, formato vacío o acta).' },
+  verificada: { texto: 'Verificada automáticamente', corto: 'Verificada', tono: 'ok', ayuda: 'Los dos métodos coinciden, la tabla se leyó completa, no hay filas dudosas y la imagen es buena.' },
+  revisada: { texto: 'Verificada por revisión humana', corto: 'Revisada', tono: 'ok', ayuda: 'Una persona miró la página y fijó el número.' },
+  pendiente: { texto: 'Pendiente de revisión', corto: 'Pendiente', tono: 'error', ayuda: 'La app contó la página pero no tiene certeza suficiente: mírala y fija el número.' },
+  parcial: { texto: 'Lectura parcialmente exitosa', corto: 'Parcial', tono: 'error', ayuda: 'Una parte de la tabla no se pudo leer (filas fusionadas, dos listas en la imagen): lo contado puede quedarse corto.' },
+  posibleDuplicado: { texto: 'Posible duplicado', corto: 'Posible duplicado', tono: 'aviso', ayuda: 'Se parece mucho a otra página (misma imagen aproximada y mismas filas): no se suma hasta que una persona confirme.' },
+  duplicado: { texto: 'Duplicado confirmado', corto: 'Duplicado', tono: '', ayuda: 'Es la misma hoja que otra página (imagen idéntica o confirmado por una persona): se conserva como evidencia y no se suma dos veces.' },
+  sinLista: { texto: 'Página sin lista de asistencia', corto: 'Sin lista', tono: '', ayuda: 'Foto del evento, acta, formato vacío u hoja sin personas.' },
+  error: { texto: 'Error de procesamiento', corto: 'Error', tono: 'error', ayuda: 'La página no se pudo procesar: no se cuenta como cero, queda pendiente.' },
+  noVerificable: { texto: 'Documento no verificable automáticamente', corto: 'No verificable', tono: 'error', ayuda: 'Parece un formato o una lista, pero no se encontró una tabla legible: necesita revisión humana.' },
 };
 
-const distancia = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
-
-// Páginas que repiten una hoja de OTRO archivo de la misma jornada: "fp#i" -> página original.
-export function paginasRepetidas(registros, fechaDe = (r) => r.clas.fecha) {
-  const grupos = new Map();
-  for (const r of registros) {
-    if (!r.conteo?.paginas || !r.clas?.sub) continue;
-    const k = eventKey({ ...r.clas, fecha: fechaDe(r) });
-    if (!grupos.has(k)) grupos.set(k, []);
-    grupos.get(k).push(r);
-  }
-  const repetidas = new Map();
-  for (const lista of grupos.values()) {
-    if (lista.length < 2) continue;
-    const vistas = [];
-    for (const r of [...lista].sort((a, b) => a.paths[0].localeCompare(b.paths[0]))) {
-      for (const p of r.conteo.paginas) {
-        if (!p.h || p.duplicadaDe || p.texto || !(p.filas > 0)) continue;
-        const igual = vistas.find((v) => v.fp !== r.fp && distancia(v.h, p.h) <= 3 && v.filasA === p.filasA && v.filasB === p.filasB);
-        if (igual) repetidas.set(`${r.fp}#${p.i}`, `${igual.nombre}, página ${igual.i}`);
-        else vistas.push({ fp: r.fp, nombre: r.nombre, i: p.i, h: p.h, filasA: p.filasA, filasB: p.filasB });
-      }
-    }
-  }
-  return repetidas;
-}
+// Estados cuyo número entra a los totales (los pendientes entran como provisionales y se señalan).
+export const CUENTAN = new Set(['verificada', 'revisada', 'pendiente', 'parcial', 'noVerificable']);
+// Estados que necesitan a una persona.
+export const A_REVISAR = new Set(['pendiente', 'parcial', 'posibleDuplicado', 'error', 'noVerificable']);
+export const UMBRAL_CONFIANZA = 0.85;
 
 const MOTIVOS = {
-  metodos: 'los dos métodos no coinciden',
+  metodos: 'los dos métodos de conteo no coinciden',
   huecos: 'hay filas llenas separadas por varias vacías',
   barra: 'aparece un encabezado en medio de la tabla (dos listas en la imagen)',
   dosTablas: 'hay dos listas en la misma imagen (puede ser la misma hoja fotografiada dos veces)',
   rejilla: 'formato sin tabla regular',
+  firmas: 'hay filas con firma pero sin nombre ni documento',
+  noLeidas: 'algunas filas de la tabla no se pudieron leer',
 };
-function motivoTexto(p, sinTabla) {
-  const m = (p.motivos || []).map((k) => MOTIVOS[k]).filter(Boolean);
-  if (sinTabla && !p.tabla) m.push('no se encontró la tabla y el archivo no tiene otra lista contada');
-  return m.join('; ');
+
+const distancia = (a, b) => { if (!a || !b || a.length !== b.length) return 64; let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+const clave = (rec, p) => `${rec.fp}#${p.i}`;
+const leidas = (p) => (Number.isFinite(p.filasLeidas) ? p.filasLeidas : p.filas ?? 0);
+
+// Relaciones de duplicado entre páginas de todos los archivos.
+//   confirmado: imagen idéntica (huella criptográfica igual) a una página anterior.
+//   probable: huella perceptual casi igual (≤ 6 de 64 bits) Y mismo conteo con los dos métodos Y
+//             misma secuencia de filas llenas/vacías, dentro del mismo archivo o de otro archivo
+//             del mismo subcomponente y fecha. Nunca se elimina sola: una persona confirma.
+export function relacionesDuplicado(registros, fechaDe = (r) => r.clas?.fecha) {
+  const rel = new Map();
+  const porHash = new Map();
+  const grupos = new Map();
+  const orden = [...registros].filter((r) => r.conteo?.paginas).sort((a, b) => (a.paths?.[0] || '').localeCompare(b.paths?.[0] || ''));
+  for (const r of orden) {
+    const g = `${r.clas?.sub || ''}|${fechaDe(r) || 'sin-fecha'}`;
+    if (!grupos.has(g)) grupos.set(g, []);
+    for (const p of r.conteo.paginas) {
+      if (p.texto || p.error) continue;
+      const k = clave(r, p);
+      const desc = `${r.nombre}, página ${p.i}`;
+      if (p.hc) {
+        const igual = porHash.get(p.hc);
+        if (igual) { rel.set(k, { tipo: 'confirmado', de: igual.desc, origen: igual.k }); continue; }
+        porHash.set(p.hc, { k, desc });
+      }
+      if (!p.h || !(leidas(p) > 0)) continue;
+      const vistas = grupos.get(g);
+      const parecida = vistas.find((v) => distancia(v.h, p.h) <= 6
+        && v.A === (p.filasA ?? p.filas) && v.B === (p.filasB ?? p.filas) && (v.huella || '') === (p.huella || ''));
+      if (parecida) rel.set(k, { tipo: 'probable', de: parecida.desc, origen: parecida.k });
+      else vistas.push({ fp: r.fp, k, desc, h: p.h, A: p.filasA ?? p.filas, B: p.filasB ?? p.filas, huella: p.huella });
+    }
+  }
+  return rel;
 }
 
-// Estado y número final de una página contada.
-export function evaluarPagina(rec, p, repetidas) {
-  const A = p.filasA ?? p.filas ?? 0, B = p.filasB ?? p.filas ?? 0;
+// Confianza (0 a 1) de un conteo automático y los motivos que la bajan.
+export function confianzaPagina(p) {
+  let c = 1;
+  const m = new Set(p.motivos || []);
+  if (p.coinciden === false) c -= 0.5;
+  c -= 0.12 * (p.filasDudosas || 0);
+  if (p.filasSoloFirma) c -= 0.2;
+  if (m.has('huecos')) c -= 0.25;
+  if (m.has('barra') || p.dosTablas) c -= 0.4;
+  if (p.filasNoLeidas) c -= 0.4;
+  if (Number.isFinite(p.calidad)) c *= 0.5 + 0.5 * p.calidad;
+  if (p.coinciden !== true && (p.filas ?? 0) > 0) c = Math.min(c, 0.6); // un solo método (registros, respaldo)
+  if (p.filasImpresas && (p.filas ?? 0) > p.filasImpresas) c = 0;
+  // Registros de recepción (renglones dobles): formato con validación insuficiente (19 de 21 filas en
+  // noviembre, 5 frente a 4 en octubre). Nunca se verifican solos.
+  if (p.formato === 'registro') c = Math.min(c, 0.8);
+  return Math.max(0, Math.min(1, Math.round(c * 100) / 100));
+}
+
+function motivoTexto(p, extra = []) {
+  const m = [...new Set(p.motivos || [])].map((k) => MOTIVOS[k]).filter(Boolean);
+  if (p.formato === 'registro') m.push('registro de recepción: formato que siempre se revisa a mano');
+  if (p.filasDudosas && !m.includes(MOTIVOS.metodos)) m.push(`${p.filasDudosas} fila(s) dudosa(s)`);
+  if (Number.isFinite(p.calidad) && p.calidad < 0.7) m.push('imagen de baja calidad (sombras, inclinación o filas irregulares)');
+  return [...m, ...extra].join('; ');
+}
+
+// Valor fijado por una persona (nuevo formato `revision` o el antiguo `corregido`).
+export const valorHumano = (p) => (p.revision && Number.isFinite(p.revision.valor) ? p.revision.valor : Number.isFinite(p.corregido) ? p.corregido : null);
+
+// Estado, número final y confianza de una página.
+export function evaluarPagina(rec, p, rel = new Map()) {
   if (p.texto) return null;
-  if (Number.isFinite(p.corregido)) return { A, B, final: p.corregido, estado: 'corregida' };
-  const otra = repetidas?.get(`${rec.fp}#${p.i}`);
-  if (p.duplicadaDe || otra) return { A: p.filasLeidas ?? A, B: p.filasLeidas ?? B, final: 0, estado: 'repetida', de: otra || `página ${p.duplicadaDe}` };
-  // Página blanca sin tabla reconocible: si el archivo no tiene ninguna lista contada, puede ser
-  // una lista que no se pudo leer (foto inclinada): se revisa. Si el archivo sí tiene listas, es
-  // una hoja de acta (agenda, compromisos) y no lleva asistentes.
-  const sinTabla = !p.tabla && !p.estimado && (p.blanco ?? 1) > 0.55 && !p.foto;
-  const archivoSinListas = !(rec.conteo?.paginas || []).some((q) => q.tabla && (q.filas ?? 0) > 0);
-  if (p.coinciden === false || p.revisar || p.dosTablas || (sinTabla && archivoSinListas)) return { A, B, final: p.filas ?? 0, estado: 'revisar', motivo: motivoTexto(p, sinTabla) };
-  if ((p.filas ?? 0) === 0) return { A, B, final: 0, estado: 'sinLista' };
-  if (p.coinciden === true) return { A, B, final: p.filas, estado: 'verificada' };
-  return { A, B, final: p.filas, estado: 'unMetodo' };
+  const A = p.filasA ?? leidas(p), B = p.filasB ?? leidas(p);
+  const base = { A, B, leidas: leidas(p), confianza: null };
+  if (p.error) return { ...base, final: 0, estado: 'error', motivo: `no se pudo procesar: ${p.error}` };
+  const dup = rel.get(clave(rec, p)) || (p.duplicadaDe ? { tipo: 'confirmado', de: `página ${p.duplicadaDe}` } : p.parecidaA ? { tipo: 'probable', de: `página ${p.parecidaA}` } : null);
+  if (dup && p.decisionDuplicado !== 'no') {
+    if (dup.tipo === 'confirmado' || p.decisionDuplicado === 'si') return { ...base, final: 0, estado: 'duplicado', de: dup.de, motivo: `repite ${dup.de}` };
+    return { ...base, final: 0, estado: 'posibleDuplicado', de: dup.de, motivo: `se parece a ${dup.de}: confirma si es la misma hoja` };
+  }
+  const humano = valorHumano(p);
+  if (humano !== null) return { ...base, final: humano, estado: 'revisada', confianza: 1, motivo: p.revision?.motivo || '' };
+  const filas = leidas(p);
+  const sinTabla = !p.tabla && !p.estimado && !p.foto && (p.blanco ?? 1) > 0.55;
+  const archivoSinListas = !(rec.conteo?.paginas || []).some((q) => q.tabla && leidas(q) > 0);
+  if (sinTabla && archivoSinListas) return { ...base, final: 0, estado: 'noVerificable', motivo: 'no se encontró la tabla y el archivo no tiene otra lista contada' };
+  if (p.foto || (!p.tabla && !p.estimado && filas === 0)) return { ...base, final: 0, estado: 'sinLista' };
+  const confianza = confianzaPagina(p);
+  if (p.filasNoLeidas || p.dosTablas) return { ...base, final: filas, estado: 'parcial', confianza, motivo: motivoTexto(p) };
+  if (filas === 0 && !(p.filasDudosas || p.filasSoloFirma || (p.motivos || []).length)) return { ...base, final: 0, estado: 'sinLista' };
+  const limpio = p.coinciden === true && !p.revisar && !p.filasDudosas && !p.filasSoloFirma;
+  if (limpio && confianza >= UMBRAL_CONFIANZA) return { ...base, final: filas, estado: 'verificada', confianza };
+  return { ...base, final: filas, estado: 'pendiente', confianza, motivo: motivoTexto(p, confianza < UMBRAL_CONFIANZA && limpio ? [`confianza ${Math.round(confianza * 100)} %`] : []) };
 }
 
-// Total de un archivo según la auditoría (correcciones por página incluidas).
-export function totalAuditado(rec, repetidas) {
-  return (rec.conteo?.paginas || []).reduce((n, p) => n + (evaluarPagina(rec, p, repetidas)?.final || 0), 0);
+// Total de un archivo según la auditoría (solo estados que cuentan).
+export function totalAuditado(rec, rel) {
+  return (rec.conteo?.paginas || []).reduce((n, p) => {
+    const e = evaluarPagina(rec, p, rel);
+    return n + (e && CUENTAN.has(e.estado) ? e.final : 0);
+  }, 0);
 }
 
-// Resumen para un conjunto de archivos (sector, mes, subcomponente).
-export function resumenAuditoria(registros, repetidas) {
+// Resumen para un conjunto de archivos.
+export function resumenAuditoria(registros, rel) {
   const paginas = [];
   for (const r of registros) {
     if (r.manual) continue; // número del archivo corregido a mano: manda sobre las páginas
     for (const p of r.conteo?.paginas || []) {
-      const e = evaluarPagina(r, p, repetidas);
+      const e = evaluarPagina(r, p, rel);
       if (e) paginas.push({ rec: r, p, ...e });
     }
   }
-  const cuenta = (k) => paginas.filter((x) => x.estado === k);
+  const de = (k) => paginas.filter((x) => x.estado === k);
   const suma = (l) => l.reduce((n, x) => n + x.final, 0);
+  const porEstado = Object.fromEntries(Object.keys(ESTADOS).map((k) => [k, { paginas: de(k).length, filas: suma(de(k)), leidas: de(k).reduce((n, x) => n + x.leidas, 0) }]));
+  const cuentan = paginas.filter((x) => CUENTAN.has(x.estado));
   return {
     paginas,
-    total: suma(paginas),
-    verificadas: cuenta('verificada').length, filasVerificadas: suma(cuenta('verificada')),
-    revisar: cuenta('revisar').length, filasRevisar: suma(cuenta('revisar')),
-    corregidas: cuenta('corregida').length,
-    unMetodo: cuenta('unMetodo').length,
-    repetidas: cuenta('repetida').length,
+    porEstado,
+    total: suma(cuentan),
+    verificadas: porEstado.verificada.paginas + porEstado.revisada.paginas,
+    filasVerificadas: porEstado.verificada.filas + porEstado.revisada.filas,
+    filasProvisionales: porEstado.pendiente.filas + porEstado.parcial.filas + porEstado.noVerificable.filas,
+    aRevisar: paginas.filter((x) => A_REVISAR.has(x.estado)).length,
     manuales: registros.filter((r) => r.manual).length,
   };
 }
+
+// --- Compatibilidad con la versión anterior (mismo nombre de funciones) -----------------
+export const paginasRepetidas = relacionesDuplicado;

@@ -116,7 +116,7 @@ export default function Archivos({ registros, recargar, m, conteo, contarPendien
           <>
             <p className="aviso-caja ok">{fmt(registros.filter((r) => r.conteo).length)} listas contadas · {fmt(m.total.asistencias)} asistentes en el tablero{sinContar ? ` · ${fmt(sinContar)} listas sin contar (carga su ZIP)` : ''}.</p>
             {auditoria.paginas.length > 0 && (
-              <p className={`aviso-caja ${auditoria.revisar ? 'aviso' : 'ok'}`}>Auditoría automática: {fmt(auditoria.verificadas)} páginas verificadas por los dos métodos ({fmt(auditoria.filasVerificadas)} filas){auditoria.repetidas ? ` · ${fmt(auditoria.repetidas)} hojas repetidas descartadas` : ''}{auditoria.corregidas ? ` · ${fmt(auditoria.corregidas)} corregidas a mano` : ''} · {auditoria.revisar ? <><strong>{fmt(auditoria.revisar)} páginas por revisar</strong> en <a href="#/verificacion">Verificación</a></> : 'ninguna página por revisar'}.</p>
+              <p className={`aviso-caja ${auditoria.aRevisar ? 'aviso' : 'ok'}`}>Auditoría automática: {fmt(auditoria.porEstado.verificada.paginas)} páginas verificadas automáticamente y {fmt(auditoria.porEstado.revisada.paginas)} por una persona ({fmt(auditoria.filasVerificadas)} filas){auditoria.porEstado.duplicado.paginas ? ` · ${fmt(auditoria.porEstado.duplicado.paginas)} hojas duplicadas no sumadas` : ''} · {auditoria.aRevisar ? <><strong>{fmt(auditoria.aRevisar)} páginas por revisar</strong> ({fmt(auditoria.filasProvisionales)} filas provisionales) en <a href="#/verificacion">Verificación</a></> : 'ninguna página por revisar'}.</p>
             )}
           </>
         )}

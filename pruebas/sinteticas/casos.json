@@ -1,0 +1,51 @@
+{
+ "descripcion": "Planillas sintéticas: trazos aleatorios, sin datos personales. Generadas por generar_sinteticas.py.",
+ "casos": [
+  {
+   "archivo": "limpia-10.png",
+   "filas": 10,
+   "verificable": true
+  },
+  {
+   "archivo": "vacia.png",
+   "filas": 0
+  },
+  {
+   "archivo": "firma-sin-nombre.png",
+   "filas": 5,
+   "soloFirma": 1,
+   "verificable": false
+  },
+  {
+   "archivo": "raya-suelta.png",
+   "filas": 6
+  },
+  {
+   "archivo": "doblez.png",
+   "filas": 8
+  },
+  {
+   "archivo": "girada-90.png",
+   "filas": 10
+  },
+  {
+   "archivo": "inclinada-3.png",
+   "filas": 10
+  },
+  {
+   "archivo": "dos-tablas.png",
+   "filas": 7,
+   "dosTablas": true,
+   "verificable": false
+  },
+  {
+   "archivo": "ruido-desenfoque.png",
+   "filas": 10
+  },
+  {
+   "archivo": "foto.png",
+   "filas": 0,
+   "foto": true
+  }
+ ]
+}

@@ -19,18 +19,36 @@ Por sector: PB1, PB2, Etapa 1, Mukura, 7 de Abril y cualquier otro que aparezca 
 7. **Descargar soportes** arma un ZIP con los archivos del sector y mes elegidos (y del subcomponente de la pestaña abierta), renombrados así: `<Sector> <Subcomponente> <Tema> <fecha> <Tipo de documento>.pdf`, por ejemplo `PB1 Capacitación casa a casa 08 septiembre 2026 Listado de asistencia.pdf`. Trae un `Indice de soportes.csv` con la ruta original de cada archivo. Requiere que los ZIP del consorcio estén cargados en la sesión.
 8. Exporta el respaldo (JSON) para pasar lo leído a otro computador, y las jornadas o los asistentes en CSV.
 
-## Método de lectura (conteo.js y auditoria.js)
+## Método de lectura (conteo.js) y auditoría (auditoria.js)
+
+Todo corre en el navegador, sin IA ni servicios externos. El conteo pesado va en un Web Worker (`conteoWorker.js`) para que la pantalla no se congele; si el navegador no lo permite, corre en la página.
 
 1. **¿Es una lista?** Las páginas con texto digital son actas. Las fotos del evento (poco papel blanco) no son listas.
-2. **Tabla**: ubica las líneas, endereza la página (90° y ±8°), encuentra la columna "No." y descarta el encabezado impreso (títulos de columna, barra oscura o fila más alta).
+2. **Tabla**: máscara de tinta adaptativa, orientación (0°/90°) y enderezado (±8°), líneas horizontales (con respaldo por trazos largos en tablas pequeñas), extensión de la rejilla cuando las últimas líneas salen tenues, descarte del borde de la hoja, columnas verticales, columna "No." y encabezado impreso (títulos, barra oscura o fila más alta).
 3. **Dos lecturas por fila**, con criterios distintos:
-   - **A · tinta**: hay tinta en las celdas de nombre o documento (la tinta que solo aparece en firma o correo suele venir de la fila de arriba, de un doblez o del borde).
-   - **B · letra a mano**: se borra lo que está impreso igual en todas las filas de la columna (números, líneas, puntos guía) y se buscan trazos con altura de letra que crucen varias veces cada renglón; una raya, un doblez o un punto no cuentan.
-4. **Auditoría**: si A y B coinciden, la página queda *Verificada*. Si no, se toma el menor (el error típico es contar de más) y queda *Revisar*. También va a *Revisar* si hay dos listas en la misma imagen o filas llenas separadas por varias vacías.
-5. **Hojas repetidas**: la misma hoja escaneada dos veces (misma huella de imagen y mismo conteo con A y B), en el mismo archivo o en otro de la misma jornada, se cuenta una vez.
-6. **Corrección humana**: en Verificación se ve la página en grande y se escribe el número real; ese número manda y se conserva aunque se vuelva a contar.
+   - **A · tinta**: hay tinta en las celdas de nombre o documento.
+   - **B · letra a mano**: se borra lo impreso igual en todas las filas y se buscan trazos con altura de letra que crucen varias veces el renglón; una raya, un doblez o un punto no cuentan.
+4. **Cada fila queda clasificada**: llena (los dos métodos), dudosa (uno solo), firma sin nombre, vacía, encabezado o no leída. La página trae además calidad de imagen (papel, inclinación, regularidad de filas, ruido), huella de filas y geometría para dibujarla en Verificación.
+5. **Estados de cada página** (auditoria.js): *Verificada automáticamente*, *Verificada por una persona*, *Pendiente de revisión*, *Parcial*, *Posible duplicado*, *Duplicado confirmado*, *Sin lista*, *Error* y *No verificable*. Solo se verifica sola si A y B coinciden, no hay filas dudosas, firmas sin nombre ni filas sin leer, la imagen es buena y la confianza llega a 85 %. Los formatos de recepción con renglones dobles nunca se verifican solos.
+6. **Duplicados**: *confirmado* si la página es idéntica byte a byte después de rasterizar (SHA-256); *posible* si la huella perceptual es casi igual, coinciden A y B y la huella de filas, dentro de la misma jornada (subcomponente y fecha). Nada se borra: el duplicado se conserva con su evidencia y no suma; el posible queda para que una persona decida ("es la misma hoja" / "no es la misma hoja").
+7. **Revisión humana**: en Verificación se ve la página como la leyó el motor (girada y enderezada) con las filas marcadas por color, zoom, número, motivo, observación y responsable. Cada cambio guarda valor anterior, nuevo, fecha, motivo y responsable. Una corrección de conteo no anula un duplicado.
+8. **Controles de integridad**: subcomponentes, jornadas, archivos únicos, duplicados, errores (pendientes, nunca cero), correcciones, meses, sectores (jornadas conjuntas) y exportación CSV = tablero.
 
-Validación contra conteo manual: actas de julio de 7 de Abril 108/109, 61/61 y 88/88 filas; planillas FO-SOC-004 de Mesa de ayuda y Taller de inquietudes 20/20, 16/16, 15/15, 17/17 y 16/15.
+### Límites conocidos
+- No hay OCR de nombres ni documentos: no detecta a la misma persona escrita dos veces en una lista ni lee identidades.
+- Fotos curvas o con sombras fuertes y listas con dos tablas en la misma imagen quedan para revisión (no se verifican solas).
+- El conteo de referencia de las pruebas lo hizo Claude mirando las páginas; falta la confirmación de una persona.
+
+## Pruebas
+
+```bash
+npm test                                   # 40 pruebas unitarias (node --test) + clasificador
+npm run dev                                # en otra terminal, para las dos siguientes
+python3 pruebas/e2e.py                     # ZIP sintético de punta a punta (ZIP anidado, PDF dañado, copia en dos carpetas, reescaneo)
+python3 pruebas/evaluar.py <carpeta ZIP>   # contra el conteo de referencia (pruebas/referencia.json), con conjuntos de ajuste y de evaluación separados
+```
+
+Las planillas de `pruebas/sinteticas` son trazos aleatorios generados por `generar_sinteticas.py`: no tienen datos personales. Las listas reales **no** se versionan.
 
 ## Reglas de conteo
 
@@ -62,4 +80,7 @@ Sitio estático (Vite). No necesita variables de entorno ni servidor: todo se pr
 npm install
 npm run dev
 npm run build
+npm test
 ```
+
+Los respaldos de versiones anteriores se pueden importar: el campo antiguo `corregido` se respeta como revisión humana y la importación une revisiones, decisiones e historial sin perder nada.

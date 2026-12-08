@@ -74,28 +74,67 @@ export async function cargarFuentes(archivos, { onProgreso, cancelado } = {}) {
   return resumen;
 }
 
-// Corrección a mano del número de asistentes de UNA página (después de mirarla en Verificación).
-export async function corregirPagina(rec, i, valor) {
-  const paginas = (rec.conteo?.paginas || []).map((p) => {
-    if (p.i !== i) return p;
-    const { corregido, ...resto } = p;
-    return valor === null || valor === '' ? resto : { ...resto, corregido: Math.max(0, Math.min(80, Math.round(Number(valor) || 0))) };
+// --- Decisiones humanas sobre una página, con historial ---------------------------------
+// Cada decisión guarda: fecha y hora, tipo, valor anterior, valor nuevo, motivo, observación y
+// responsable (texto libre: el tablero no tiene usuarios). Nada se borra del historial.
+const ahoraIso = () => new Date().toISOString();
+function conPagina(fp, i, cambio) {
+  return db.actualizar(fp, (rec) => {
+    if (!rec.conteo?.paginas) return null;
+    const paginas = rec.conteo.paginas.map((p) => (p.i === i ? cambio(p) : p));
+    return { ...rec, conteo: { ...rec.conteo, paginas } };
   });
-  await db.guardar({ ...rec, conteo: { ...rec.conteo, paginas } });
+}
+const entrada = (tipo, antes, despues, { motivo = '', observacion = '', responsable = '' } = {}) => ({
+  fecha: ahoraIso(), tipo, antes, despues, motivo: String(motivo).slice(0, 120), observacion: String(observacion).slice(0, 500), responsable: String(responsable).slice(0, 80),
+});
+
+// Fija el número real de asistentes de una página (anterior = lo que mostraba la app).
+export function revisarPagina(fp, i, valor, anterior, datos = {}) {
+  const v = Math.max(0, Math.min(80, Math.round(Number(valor))));
+  if (!Number.isFinite(v)) return Promise.resolve(null);
+  return conPagina(fp, i, (p) => {
+    const { corregido, ...resto } = p;
+    return { ...resto, revision: { valor: v, fecha: ahoraIso(), motivo: datos.motivo || '', observacion: datos.observacion || '', responsable: datos.responsable || '' },
+      historial: [...(p.historial || []), entrada('conteo', anterior, v, datos)] };
+  });
+}
+
+// Quita la revisión humana (vuelve el conteo automático); queda en el historial.
+export function anularRevision(fp, i, datos = {}) {
+  return conPagina(fp, i, (p) => {
+    const { corregido, revision, ...resto } = p;
+    const antes = revision?.valor ?? corregido ?? null;
+    return { ...resto, historial: [...(p.historial || []), entrada('anulación', antes, null, datos)] };
+  });
+}
+
+// Decide si una página parecida a otra es la misma hoja ('si') o no ('no').
+export function decidirDuplicado(fp, i, decision, datos = {}) {
+  return conPagina(fp, i, (p) => ({ ...p, decisionDuplicado: decision,
+    historial: [...(p.historial || []), entrada('duplicado', p.decisionDuplicado || 'sin decidir', decision === 'si' ? 'es la misma hoja' : 'no es la misma hoja', datos)] }));
+}
+
+// Compatibilidad: corrección rápida sin motivo (la usa la versión anterior de la pantalla).
+export function corregirPagina(rec, i, valor) {
+  if (valor === null || valor === '') return anularRevision(rec.fp, i, { motivo: 'corrección borrada' });
+  return revisarPagina(rec.fp, i, valor, null, { motivo: 'corrección rápida' });
 }
 
 // Conteo manual de registros de un archivo (cuando no hay lectura con IA).
 export async function guardarManual(rec, registros) {
-  if (registros === null) { const { manual, ...resto } = rec; await db.guardar(resto); return; } // quitar corrección
-  const n = Math.max(0, Math.min(5000, Math.round(Number(registros) || 0)));
-  await db.guardar({ ...rec, manual: { registros: n, en: new Date().toISOString() } });
+  return db.actualizar(rec.fp, (r) => {
+    if (registros === null) { const { manual, ...resto } = r; return { ...resto, historialManual: [...(r.historialManual || []), { fecha: ahoraIso(), antes: r.manual?.registros ?? null, despues: null }] }; }
+    const n = Math.max(0, Math.min(5000, Math.round(Number(registros) || 0)));
+    return { ...r, manual: { registros: n, en: ahoraIso() }, historialManual: [...(r.historialManual || []), { fecha: ahoraIso(), antes: r.manual?.registros ?? null, despues: n }] };
+  });
 }
 
 // Lector del contenido de un archivo cargado en esta sesión (para descargar soportes).
 export const lectorDe = (fp) => lectores.get(fp);
 
 // --- Conteo automático de asistentes (sin IA) ---------------------------------
-export const VERSION_CONTEO = 6;
+export const VERSION_CONTEO = 7;
 export function porContar(registros) {
   return registros.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && /\.pdf$/i.test(r.nombre)
     && r.conteo?.v !== VERSION_CONTEO && lectores.has(r.fp));
@@ -113,13 +152,23 @@ export async function contarArchivos(lista, { onProgreso, cancelado } = {}) {
       const c = await contarPdf(blob, { cancelado, renglones });
       if (cancelado?.()) break;
       estado.filas += c.total;
-      // Las correcciones hechas a mano en páginas se conservan al volver a contar.
-      const previas = new Map((rec.conteo?.paginas || []).filter((p) => Number.isFinite(p.corregido)).map((p) => [p.i, p.corregido]));
-      c.paginas = c.paginas.map((p) => (previas.has(p.i) ? { ...p, corregido: previas.get(p.i) } : p));
-      await db.guardar({ ...rec, conteo: { v: VERSION_CONTEO, ...c, en: new Date().toISOString() } });
+      // Se guarda sobre el registro ACTUAL (no la copia del inicio) y se conserva todo lo humano
+      // de cada página: revisión, decisión de duplicado e historial.
+      await db.actualizar(rec.fp, (actual) => {
+        const humanas = new Map((actual.conteo?.paginas || []).map((p) => [p.i, p]));
+        const paginas = c.paginas.map((p) => {
+          const h = humanas.get(p.i);
+          if (!h) return p;
+          const out = { ...p };
+          for (const k of ['revision', 'corregido', 'decisionDuplicado', 'historial']) if (h[k] !== undefined) out[k] = h[k];
+          return out;
+        });
+        return { ...actual, conteo: { v: VERSION_CONTEO, ...c, paginas, en: new Date().toISOString() } };
+      });
     } catch (e) {
       estado.errores++;
-      await db.guardar({ ...rec, conteo: { v: VERSION_CONTEO, total: 0, error: e.message, paginas: [], en: new Date().toISOString() } });
+      // El error queda registrado: el archivo cuenta como pendiente, nunca como cero.
+      await db.actualizar(rec.fp, (actual) => ({ ...actual, conteo: { v: VERSION_CONTEO, total: 0, error: String(e?.message || e).slice(0, 200), paginas: actual.conteo?.paginas || [], en: new Date().toISOString() } }));
     }
     estado.hechos++;
     onProgreso?.({ ...estado, actual: rec.nombre });

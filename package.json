@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node scripts/probar-clasificador.mjs"
+    "test": "node --test pruebas/unit/*.test.mjs && node scripts/probar-clasificador.mjs"
   },
   "engines": {
     "node": "22.x"
@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.7.0",
+    "pngjs": "^7.0.0",
     "vite": "^5.4.21"
   }
 }

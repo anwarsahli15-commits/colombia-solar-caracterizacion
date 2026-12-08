@@ -1,6 +1,6 @@
 // Convierte los registros guardados (archivos clasificados + páginas leídas) en los
 // indicadores del tablero. Todo se recalcula desde cero: así nada se cuenta dos veces.
-import { paginasRepetidas, totalAuditado, evaluarPagina } from './auditoria.js';
+import { relacionesDuplicado, totalAuditado, evaluarPagina, A_REVISAR, CUENTAN } from './auditoria.js';
 import { ROLES_EVIDENCIA, eventKey, norm, SUBS } from './classify.js';
 
 export const TEMAS_CAP = [
@@ -35,7 +35,7 @@ export function claveCasa(texto, sector) {
   return null; // dirección de calle u otro texto: no se puede asegurar la casa
 }
 
-const nuevoAgregado = () => ({ jornadas: 0, registros: 0, asistencias: 0, personas: new Set(), casas: new Set(), pendientes: 0, archivos: 0 });
+const nuevoAgregado = () => ({ jornadas: 0, registros: 0, asistencias: 0, personas: new Set(), casas: new Set(), pendientes: 0, archivos: 0, filasVerificadas: 0, filasProvisionales: 0, paginasError: 0, filasEnDuda: 0 });
 function sumar(a, ev) {
   a.jornadas += 1;
   a.registros += ev.registros;
@@ -44,6 +44,10 @@ function sumar(a, ev) {
   for (const c of ev.casas.keys()) a.casas.add(c);
   if (ev.pendientes) a.pendientes += 1;
   a.archivos += ev.archivos.length;
+  a.filasVerificadas += ev.filasVerificadas || 0;
+  a.filasProvisionales += ev.filasProvisionales || 0;
+  a.paginasError += ev.paginasError || 0;
+  a.filasEnDuda += ev.filasEnDuda || 0;
 }
 const cerrar = (a) => ({ ...a, personas: a.personas.size, casas: a.casas.size });
 
@@ -52,7 +56,7 @@ const esEncuesta = (r) => /Encuesta iconogr/i.test(r.clas.tema);
 // Asistentes de un archivo según la auditoría automática (o páginas, en la encuesta iconográfica).
 export function totalConteo(r, repetidas) {
   if (!r.conteo) return 0;
-  if (esEncuesta(r)) return (r.conteo.paginas || []).filter((p) => !p.texto && !p.duplicadaDe && (p.blanco ?? 1) > 0.45).length;
+  if (esEncuesta(r)) return (r.conteo.paginas || []).filter((p) => !p.texto && !p.error && !repetidas?.has(`${r.fp}#${p.i}`) && (p.blanco ?? 1) > 0.45).length;
   return totalAuditado(r, repetidas);
 }
 
@@ -75,7 +79,7 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
   const enSector = (sectores) => filtro === 'Todos' || sectores.includes(filtro);
   const enMes = (mes) => filtroMes === 'Todos' || (filtroMes === 'sin fecha' ? !mes : mes === filtroMes);
   const enFiltro = (sectores, mes) => enSector(sectores) && enMes(mes);
-  const repetidas = paginasRepetidas(recs, fechaFinal); // misma hoja en dos archivos de la misma jornada
+  const repetidas = relacionesDuplicado(recs, fechaFinal); // hojas iguales o casi iguales (duplicados)
 
   // 1. Jornadas (eventos) a partir de las evidencias de ejecución.
   const eventos = new Map();
@@ -181,6 +185,15 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
         const n = totalConteo(r, repetidas);
         ev.registros += n;
         ev.auto += n;
+        // Trazabilidad: cuánto de lo contado está verificado y cuánto es provisional.
+        if (!esEncuesta(r)) for (const p of r.conteo.paginas || []) {
+          const e = evaluarPagina(r, p, repetidas);
+          if (!e) continue;
+          if (e.estado === 'verificada' || e.estado === 'revisada') ev.filasVerificadas = (ev.filasVerificadas || 0) + e.final;
+          else if (CUENTAN.has(e.estado)) ev.filasProvisionales = (ev.filasProvisionales || 0) + e.final;
+          if (e.estado === 'error') ev.paginasError = (ev.paginasError || 0) + 1;
+          if (e.estado === 'posibleDuplicado') ev.filasEnDuda = (ev.filasEnDuda || 0) + e.leidas;
+        }
       } else if (/\.pdf$/i.test(r.nombre)) {
         ev.pendientes += 1;
       }
@@ -331,22 +344,24 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
   for (const r of recs) {
     if (r.paths?.length > 1) alertas.push({ tipo: 'Archivo repetido', texto: `${r.nombre} está ${r.paths.length} veces en los ZIP (mismo contenido). Se cuenta una vez.`, sectores: r.clas.sectores });
   }
-  // Listas que el conteo automático no pudo leer bien (fotos de planillas, formatos distintos).
-  // Auditoría automática: páginas donde los dos métodos de conteo no coinciden o hay algo raro.
-  const aRevisar = (r) => (r.conteo?.paginas || []).filter((p) => evaluarPagina(r, p, repetidas)?.estado === 'revisar');
+  // Auditoría: listas con páginas que necesitan a una persona (pendientes, parciales, posibles
+  // duplicados, errores o no verificables).
+  const aRevisar = (r) => (r.conteo?.paginas || []).map((p) => ({ p, e: evaluarPagina(r, p, repetidas) })).filter((x) => x.e && A_REVISAR.has(x.e.estado));
   const porCorregir = recs.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && r.conteo && !r.manual && !r.lectura
     && enSector(r.clas.sectores) && enMes(mesDe(r))
     && !esEncuesta(r)
     && aRevisar(r).length);
-  for (const r of porCorregir) alertas.unshift({ tipo: 'Revisar conteo', texto: `${r.nombre} (${r.clas.tema}, ${r.clas.sectores.join(' + ')}): ${aRevisar(r).map((p) => `pág. ${p.i}`).join(', ')} no pasaron la auditoría automática (los dos métodos no coinciden o hay dos listas en la imagen). Se cuentan ${totalConteo(r, repetidas)} por ahora. Mírala en la pestaña Verificación y escribe el número real.`, sectores: r.clas.sectores, fp: r.fp });
+  for (const r of porCorregir) alertas.unshift({ tipo: 'Revisar conteo', texto: `${r.nombre} (${r.clas.tema}, ${r.clas.sectores.join(' + ')}): ${aRevisar(r).map((x) => `pág. ${x.p.i}`).join(', ')} no pasaron la auditoría automática. Se cuentan ${totalConteo(r, repetidas)} de forma provisional. Revísalas en la pestaña Verificación.`, sectores: r.clas.sectores, fp: r.fp });
   for (const r of recs) for (const p of r.conteo?.paginas || []) {
-    const de = repetidas.get(`${r.fp}#${p.i}`);
-    if (de && enSector(r.clas.sectores)) alertas.push({ tipo: 'Hoja repetida', texto: `${r.nombre}, página ${p.i}: es la misma hoja que ${de} (misma jornada). Se cuenta una sola vez.`, sectores: r.clas.sectores });
+    const d = repetidas.get(`${r.fp}#${p.i}`);
+    if (d && enSector(r.clas.sectores)) alertas.push({ tipo: d.tipo === 'confirmado' ? 'Hoja duplicada' : 'Posible hoja duplicada', texto: `${r.nombre}, página ${p.i}: ${d.tipo === 'confirmado' ? 'es idéntica a' : 'se parece mucho a'} ${d.de}. ${d.tipo === 'confirmado' ? 'Se conserva como evidencia y no se suma dos veces.' : 'No se suma hasta que alguien confirme en Verificación.'}`, sectores: r.clas.sectores });
+    if (p.error && enSector(r.clas.sectores)) alertas.push({ tipo: 'Error de procesamiento', texto: `${r.nombre}, página ${p.i}: no se pudo procesar (${p.error}). No se cuenta como cero: queda pendiente.`, sectores: r.clas.sectores });
   }
+  for (const r of recs) if (r.conteo?.error && enSector(r.clas.sectores)) alertas.push({ tipo: 'Error de procesamiento', texto: `${r.nombre}: no se pudo abrir (${r.conteo.error}). Queda como lista sin contar, no como cero.`, sectores: r.clas.sectores });
   const pendientes = visibles.filter((e) => e.pendientes).length;
   if (pendientes) supuestos.add(`${pendientes} jornada(s) con listas sin contar porque su ZIP no está cargado en esta sesión: vuelve a cargar los ZIP una vez y se cuentan solas.`);
   if (visibles.some((e) => /Encuesta iconogr/.test(e.tema) && e.auto)) supuestos.add('Encuesta iconográfica: cada hoja escaneada es una persona encuestada.');
-  if (visibles.some((e) => e.auto)) supuestos.add('Asistentes contados automáticamente y auditados: cada lista se cuenta con dos métodos (tinta y trazos de letra a mano); si no coinciden se toma el menor y la página queda para revisar. Validado contra conteo manual (actas de julio de 7 de Abril: 108 de 109, 61 de 61 y 88 de 88 filas). Una misma persona en dos jornadas suma dos asistencias.');
+  if (visibles.some((e) => e.auto)) supuestos.add('Asistentes contados automáticamente y auditados: cada lista se cuenta con dos métodos (tinta y trazos de letra a mano). Una página solo queda verificada si los dos coinciden, la tabla se leyó completa, no hay filas dudosas ni firmas sin nombre y la imagen es buena; si no, su número es provisional y queda para revisión humana. Una misma persona en dos jornadas suma dos asistencias; sin leer nombres no se detecta a una persona anotada dos veces en la misma lista.');
   supuestos.add('Las capturas de WhatsApp de los canales de difusión son convocatorias, no evidencia de ejecución (regla G7).');
   supuestos.add('Una jornada es sector + actividad + fecha: varios PDF de la misma fecha son una sola jornada.');
 
