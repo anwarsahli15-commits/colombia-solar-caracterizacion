@@ -89,7 +89,7 @@ export default function App() {
       <header className="cab">
         <div className="cab-in">
           <div className="marca">
-            <img src="/logo-gecelca.png" alt="GECELCA" width="150" height="37" />
+            <img src={`${import.meta.env.BASE_URL}logo-gecelca.png`} alt="GECELCA" width="150" height="37" />
             <div className="txt">
               <div className="sobre">Programa Colombia Solar · Contrato GGC-2144-2025</div>
               <h1>Componente 8 · Tablero de seguimiento</h1>

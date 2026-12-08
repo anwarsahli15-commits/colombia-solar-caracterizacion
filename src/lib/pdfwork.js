@@ -46,7 +46,7 @@ export function fechaDeTexto(texto) {
 // Devuelve [{ i, tipo:'texto', texto, fecha } | { i, tipo:'imagen', b64, hash, duplicadaDe }]
 export async function paginasDePdf(blob, { cancelado, ancho = ANCHO_OBJETIVO, solo = null } = {}) {
   const datos = new Uint8Array(await blob.arrayBuffer());
-  const tarea = pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: '/pdfjs/wasm/', useWasm: true });
+  const tarea = pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: `${import.meta.env.BASE_URL}pdfjs/wasm/`, useWasm: true });
   const doc = await tarea.promise;
   const numPaginas = doc.numPages;
   const salida = [];
@@ -106,7 +106,7 @@ const LADO_CONTEO = 1400;
 
 export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
   const datos = new Uint8Array(await blob.arrayBuffer());
-  const tarea = pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: '/pdfjs/wasm/', useWasm: true });
+  const tarea = pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: `${import.meta.env.BASE_URL}pdfjs/wasm/`, useWasm: true });
   const doc = await tarea.promise;
   const numPaginas = doc.numPages;
   const paginas = [];
