@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bloque, Kpi, fmt } from '../ui.jsx';
 import { seleccionarSoportes, mesLargo, NOMBRE_SUB } from '../lib/soportes.js';
 import { resumenAuditoria, paginasRepetidas, ESTADOS } from '../lib/auditoria.js';
@@ -14,6 +14,94 @@ function descargar(nombre, contenido) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 const csv = (filas) => '﻿' + filas.map((f) => f.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+
+// Revisión en línea: muestra la página dudosa en grande, sin descargar nada, y al lado la casilla
+// para escribir cuántos usuarios tiene. Guardar pasa a la siguiente.
+function Revisor({ paginas, recargar }) {
+  const [idx, setIdx] = useState(0);
+  const [zoom, setZoom] = useState(false);
+  const [img, setImg] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  const entrada = useRef(null);
+  const n = paginas.length;
+  const k = Math.min(idx, Math.max(0, n - 1));
+  const x = paginas[k];
+  const clave = x ? `${x.rec.fp}#${x.p.i}` : '';
+
+  useEffect(() => {
+    if (!x) return undefined;
+    let vivo = true;
+    setZoom(false);
+    if (x.p.vista) setImg({ src: x.p.vista });
+    else {
+      setImg({ src: x.p.mini, cargando: true });
+      const lector = lectorDe(x.rec.fp);
+      if (!lector) setImg({ src: x.p.mini, aviso: 'Vista reducida: vuelve a cargar el ZIP de este archivo (Archivos y carga) para verla completa.' });
+      else lector().then((b) => paginasDePdf(b, { solo: new Set([x.p.i]), ancho: 1800 })).then(({ paginas: pg }) => {
+        if (vivo) setImg({ src: pg[0]?.b64 ? `data:image/jpeg;base64,${pg[0].b64}` : x.p.mini });
+      }).catch(() => vivo && setImg({ src: x.p.mini, aviso: 'No se pudo abrir la página completa.' }));
+    }
+    setTimeout(() => { if (entrada.current) { entrada.current.value = ''; entrada.current.focus(); } }, 0);
+    return () => { vivo = false; };
+  }, [clave]);
+
+  if (!n) return <p className="aviso-caja ok">No hay páginas por revisar en esta selección.</p>;
+
+  async function guardar(e) {
+    e.preventDefault();
+    const v = entrada.current.value;
+    if (v === '') { entrada.current.focus(); return; }
+    setGuardando(true);
+    await corregirPagina(x.rec, x.p.i, v);
+    await recargar(); // la página pasa a "Corregida" y sale de la lista: queda a la vista la siguiente
+    setGuardando(false);
+    if (k >= n - 1) setIdx(Math.max(0, n - 2));
+  }
+  async function abrirPdf() {
+    const lector = lectorDe(x.rec.fp);
+    if (!lector) return;
+    const url = URL.createObjectURL(new Blob([await lector()], { type: 'application/pdf' }));
+    window.open(`${url}#page=${x.p.i}`, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 120000);
+  }
+
+  return (
+    <div className="revisor">
+      <div className="revisor-hoja">
+        <div className={`revisor-marco${zoom ? ' zoom' : ''}`}>
+          {img?.src
+            ? <img src={img.src} alt={`Página ${x.p.i} de ${x.rec.nombre}`} onClick={() => setZoom(!zoom)} title={zoom ? 'Clic para ajustar al ancho' : 'Clic para ampliar'} />
+            : <p className="nota">Abriendo la página…</p>}
+        </div>
+        {img?.aviso && <p className="nota">{img.aviso}</p>}
+      </div>
+      <aside className="revisor-panel" aria-label="Número de usuarios de la página">
+        <p className="nota">Página por revisar {k + 1} de {n}</p>
+        <h3 className="revisor-titulo">{x.rec.nombre}<br /><span className="nota">página {x.p.i} · {x.rec.clas.tema} · {x.rec.clas.sectores.join(' + ')}</span></h3>
+        {x.motivo && <p className="nota">Por qué revisar: {x.motivo}.</p>}
+        <dl className="revisor-datos">
+          <div><dt>Método A · tinta</dt><dd>{fmt(x.A)}</dd></div>
+          <div><dt>Método B · letra</dt><dd>{fmt(x.B)}</dd></div>
+          <div><dt>Se cuenta ahora</dt><dd><strong>{fmt(x.final)}</strong></dd></div>
+          {x.p.filasImpresas > 0 && <div><dt>Filas impresas</dt><dd>{fmt(x.p.filasImpresas)}</dd></div>}
+        </dl>
+        <form onSubmit={guardar} className="revisor-form">
+          <label className="campo" htmlFor="revisor-n">¿Cuántos usuarios hay en esta página?
+            <input id="revisor-n" ref={entrada} type="number" min="0" max="80" inputMode="numeric" placeholder={String(x.final)} required />
+          </label>
+          <button className="btn" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar y seguir'}</button>
+        </form>
+        <div className="btn-fila">
+          <button className="btn sec" type="button" onClick={() => setIdx(Math.max(0, k - 1))} disabled={k === 0}>Anterior</button>
+          <button className="btn sec" type="button" onClick={() => setIdx(Math.min(n - 1, k + 1))} disabled={k >= n - 1}>Saltar</button>
+          <button className="btn sec" type="button" onClick={() => setZoom(!zoom)}>{zoom ? 'Ajustar' : 'Ampliar'}</button>
+        </div>
+        {lectorDe(x.rec.fp) && <button className="btn sec" type="button" onClick={abrirPdf} style={{ marginTop: 8 }}>Ver el PDF completo</button>}
+        <p className="nota">Cuenta las filas con nombre o documento escritos. Escribe 0 si la página no tiene asistentes. Enter guarda.</p>
+      </aside>
+    </div>
+  );
+}
 
 // Auditoría de los soportes de un sector, mes y subcomponente. Todo se calcula en este navegador:
 // cada página ya viene contada con dos métodos al cargar el ZIP; aquí se ve cuáles coinciden,
@@ -85,12 +173,13 @@ export default function Verificacion({ registros, sector, mes, recargar }) {
         <Kpi titulo="Corregidas a mano" valor={res.corregidas + res.manuales} nota={`${fmt(res.repetidas)} hojas repetidas descartadas`} origen="encontrado" />
       </div>
 
-      <Bloque titulo="Páginas" id="paginas-verificacion" nota="Filas por página, antes de quitar personas repetidas">
+      <Bloque titulo={ver === 'revisar' ? 'Revisar páginas' : 'Páginas'} id="paginas-verificacion" nota="Filas por página, antes de quitar personas repetidas">
         <div className="btn-fila" role="group" aria-label="Qué páginas mostrar">
           {[['revisar', `Por revisar (${res.revisar})`], ['verificada', `Verificadas (${res.verificadas})`], ['corregida', `Corregidas (${res.corregidas})`], ['otras', 'Otras'], ['todas', `Todas (${res.paginas.length})`]].map(([k, l]) => (
             <button key={k} type="button" className="pastilla" aria-pressed={ver === k} onClick={() => setVer(k)}>{l}</button>
           ))}
         </div>
+        {ver === 'revisar' ? <Revisor paginas={visibles} recargar={recargar} /> : (
         <div className="tabla-caja" style={{ maxHeight: 680, overflowY: 'auto' }}>
           <table>
             <thead><tr><th>Página</th><th>Archivo</th><th className="n">A · tinta</th><th className="n">B · letra</th><th className="n">Final</th><th>Estado</th><th>Número real</th></tr></thead>
@@ -125,8 +214,9 @@ export default function Verificacion({ registros, sector, mes, recargar }) {
             </tbody>
           </table>
         </div>
-        {visibles.length > 400 && <p className="nota">Se muestran 400 de {fmt(visibles.length)}; elige un sector, mes o subcomponente para acotar.</p>}
-        <p className="nota">Para guardar vacío (quitar la corrección) borra el número y pulsa Guardar.</p>
+        )}
+        {ver !== 'revisar' && visibles.length > 400 && <p className="nota">Se muestran 400 de {fmt(visibles.length)}; elige un sector, mes o subcomponente para acotar.</p>}
+        {ver !== 'revisar' && <p className="nota">Para quitar una corrección, borra el número y pulsa Guardar.</p>}
       </Bloque>
 
       <dialog ref={dlg} onClose={() => setGrande(null)} aria-labelledby="dlg-v" className="dialogo-grande">

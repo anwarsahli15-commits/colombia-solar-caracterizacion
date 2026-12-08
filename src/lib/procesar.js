@@ -95,7 +95,7 @@ export async function guardarManual(rec, registros) {
 export const lectorDe = (fp) => lectores.get(fp);
 
 // --- Conteo automático de asistentes (sin IA) ---------------------------------
-export const VERSION_CONTEO = 5;
+export const VERSION_CONTEO = 6;
 export function porContar(registros) {
   return registros.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && /\.pdf$/i.test(r.nombre)
     && r.conteo?.v !== VERSION_CONTEO && lectores.has(r.fp));

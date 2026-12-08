@@ -141,6 +141,10 @@ export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
         filasImpresas: r.filasImpresas || 0, giro: r.giro || 0, blanco: Math.round((r.blanco || 0) * 100) / 100,
         h: hash, mini: miniatura(canvas, 300),
       };
+      // Páginas dudosas: se guarda la imagen completa (1400 px) para revisarla en línea en
+      // Verificación sin volver a cargar el ZIP ni descargar el PDF.
+      const dudosa = r.revisar || r.coinciden === false || r.dosTablas || (!r.tabla && !r.estimado && !r.foto && (r.blanco ?? 1) > 0.55);
+      if (dudosa) pag.vista = canvas.toDataURL('image/jpeg', 0.75);
       // La misma hoja escaneada dos veces: misma huella de la página Y mismo conteo con los dos métodos.
       const previa = paginas.find((q) => q.h && !q.duplicadaDe && distancia(q.h, hash) <= 3 && q.filasA === pag.filasA && q.filasB === pag.filasB);
       if (previa) { pag.duplicadaDe = previa.i; pag.filasLeidas = pag.filas; pag.filas = 0; }
