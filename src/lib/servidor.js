@@ -21,10 +21,10 @@ export const cerrarSesion = () => pedir('/api/sesion', { method: 'DELETE' });
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Lee una página con reintentos ante saturación (429/502).
-export async function leerPagina(b64, contexto) {
+export async function leerPagina(b64, contexto, modo = 'lectura') {
   let ultimo;
   for (let intento = 0; intento < 4; intento++) {
-    const r = await pedir('/api/leer', { method: 'POST', body: JSON.stringify({ imagen: b64, contexto }) });
+    const r = await pedir('/api/leer', { method: 'POST', body: JSON.stringify({ imagen: b64, contexto, modo }) });
     if (r.ok) return r.data;
     ultimo = r;
     if ([400, 401, 402, 503].includes(r.status)) break;
@@ -34,3 +34,6 @@ export async function leerPagina(b64, contexto) {
   e.status = ultimo?.status;
   throw e;
 }
+
+// Tercer filtro: otro lector (modelo más fuerte, instrucción distinta) que solo cuenta.
+export const verificarPagina = (b64) => leerPagina(b64, {}, 'verificar');

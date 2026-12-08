@@ -9,6 +9,7 @@ import Sectores from './vistas/Sectores.jsx';
 import BotonSoportes from './vistas/BotonSoportes.jsx';
 import { mesLargo } from './lib/soportes.js';
 const Archivos = lazy(() => import('./vistas/Archivos.jsx')); // carga pdf.js y zip.js solo al usarlos
+const Verificacion = lazy(() => import('./vistas/Verificacion.jsx'));
 
 const TABS = [
   ['resumen', 'Resumen general'],
@@ -16,6 +17,7 @@ const TABS = [
   ['capacitacion', '8.2 Capacitación'],
   ['divulgacion', '8.3 Divulgación'],
   ['sectores', 'Sectores'],
+  ['verificacion', 'Verificación'],
   ['archivos', 'Archivos y carga'],
 ];
 
@@ -133,6 +135,7 @@ export default function App() {
           <div className="fila-filtros">
             <span className="nota">Viendo: <strong>{nav.sector === 'Todos' ? 'todos los sectores' : nav.sector}</strong> · <strong>{mesLargo(nav.mes)}</strong></span>
             <BotonSoportes registros={registros} sector={nav.sector} mes={nav.mes} sub={subDeTab} />
+            {nav.tab !== 'verificacion' && <a className="btn sec" href={`#/verificacion${consulta(nav.sector, nav.mes)}`}>Verificar estos números</a>}
           </div>
         )}
 
@@ -151,6 +154,11 @@ export default function App() {
         {!cargando && !vacio && nav.tab === 'capacitacion' && <Capacitacion m={m} recargar={recargar} />}
         {!cargando && !vacio && nav.tab === 'divulgacion' && <SubVista m={m} sub="8.3" elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
         {!cargando && !vacio && nav.tab === 'sectores' && <Sectores m={m} elegir={(s) => ir('resumen', s)} />}
+        {!cargando && !vacio && nav.tab === 'verificacion' && (
+          <Suspense fallback={<p className="nota">Cargando verificación…</p>}>
+            <Verificacion registros={registros} sector={nav.sector} mes={nav.mes} sesion={sesion} recargar={recargar} />
+          </Suspense>
+        )}
         {!cargando && nav.tab === 'archivos' && (
           <Suspense fallback={<p className="nota">Cargando herramientas de lectura…</p>}>
             <Archivos registros={registros} recargar={recargar} sesion={sesion} setSesion={setSesion} m={m} conteo={conteo} contarPendientes={contarPendientes} />

@@ -44,7 +44,7 @@ export function fechaDeTexto(texto) {
 }
 
 // Devuelve [{ i, tipo:'texto', texto, fecha } | { i, tipo:'imagen', b64, hash, duplicadaDe }]
-export async function paginasDePdf(blob, { cancelado } = {}) {
+export async function paginasDePdf(blob, { cancelado, ancho = ANCHO_OBJETIVO, solo = null } = {}) {
   const datos = new Uint8Array(await blob.arrayBuffer());
   const tarea = pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: '/pdfjs/wasm/', useWasm: true });
   const doc = await tarea.promise;
@@ -54,6 +54,7 @@ export async function paginasDePdf(blob, { cancelado } = {}) {
   try {
     for (let i = 1; i <= doc.numPages; i++) {
       if (cancelado?.()) break;
+      if (solo && !solo.has(i)) continue;
       const page = await doc.getPage(i);
       const tc = await page.getTextContent();
       const texto = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
@@ -63,7 +64,7 @@ export async function paginasDePdf(blob, { cancelado } = {}) {
         continue;
       }
       const v1 = page.getViewport({ scale: 1 });
-      const escala = Math.min(3, ANCHO_OBJETIVO / Math.max(v1.width, v1.height));
+      const escala = Math.min(4, ancho / Math.max(v1.width, v1.height));
       const vp = page.getViewport({ scale: escala });
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(vp.width);

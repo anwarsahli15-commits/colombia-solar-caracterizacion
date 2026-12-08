@@ -1,5 +1,6 @@
 // Convierte los registros guardados (archivos clasificados + páginas leídas) en los
 // indicadores del tablero. Todo se recalcula desde cero: así nada se cuenta dos veces.
+import { filasDePagina, evaluarPagina } from './verificacion.js';
 import { ROLES_EVIDENCIA, eventKey, norm, SUBS } from './classify.js';
 
 export const TEMAS_CAP = [
@@ -120,7 +121,9 @@ export function construirModelo(registros, filtro = 'Todos', filtroMes = 'Todos'
             temas = TEMAS_CAP.map(([k]) => k);
             supuestos.add('Planillas casa a casa sin temas legibles: se asumen los 4 temas (regla de la guía, sección 6.2).');
           }
-          (p.filas || []).forEach((f, j) => {
+          const ev3 = evaluarPagina(r, p);
+          if (ev3.estado === 'discrepancia') alertas.push({ tipo: 'Discrepancia de conteo', texto: `${r.nombre}, página ${p.i}: conteo automático ${ev3.cv ?? '—'}, lectura ${ev3.ia ?? '—'}, verificación ${ev3.ver}. Se usa ${ev3.final} hasta que la revises en Verificación.`, sectores: ev.sectores });
+          filasDePagina(r, p).forEach((f, j) => {
             ev.registros += 1;
             const kp = clavePersona(f);
             const pagina = `${r.fp}#${p.i}`;

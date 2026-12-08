@@ -42,7 +42,8 @@ Variables de entorno (tipo **Secret**, solo servidor; nunca con prefijo `VITE_`)
 | `ANTHROPIC_API_KEY` | Clave de la API de Claude para leer las planillas |
 | `APP_ACCESS_KEY` | Clave que se escribe en el tablero para habilitar la lectura |
 | `SESSION_SECRET` | Cadena aleatoria de 64 caracteres para firmar la cookie de sesión |
-| `ANTHROPIC_MODEL` | Opcional; por defecto `claude-sonnet-5-5` |
+| `ANTHROPIC_MODEL` | Opcional; modelo de la lectura (filtro 2). Por defecto `claude-sonnet-5-5` |
+| `ANTHROPIC_MODEL_VERIFICACION` | Opcional; modelo de la verificación (filtro 3). Por defecto `claude-opus-5-5`; si no existe en la cuenta usa el de lectura |
 
 Sin estas variables el tablero funciona igual para contar jornadas; la lectura con IA queda deshabilitada y se pueden registrar conteos manuales.
 

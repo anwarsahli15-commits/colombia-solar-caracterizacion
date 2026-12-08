@@ -195,3 +195,9 @@ main:focus { outline: none; }
 @media (max-width: 720px) { .mes-sel { margin-left: 0; } .soportes { margin-left: 0; } }
 label.btn { position: relative; }
 .zona-carga { position: relative; }
+
+/* Verificación */
+.miniatura { padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: zoom-in; line-height: 0; }
+.miniatura img { display: block; border-radius: 6px; }
+.miniatura:focus-visible { outline: 3px solid var(--azul-01); outline-offset: 2px; }
+dialog.dialogo-grande { width: min(1200px, 96vw); max-height: 94vh; }

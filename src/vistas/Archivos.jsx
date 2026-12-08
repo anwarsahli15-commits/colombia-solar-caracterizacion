@@ -4,6 +4,7 @@ import { cargarFuentes, porLeer, leerArchivos, guardarManual, hayContenido } fro
 import { abrirSesion, cerrarSesion } from '../lib/servidor.js';
 import { ROLES_EVIDENCIA } from '../lib/classify.js';
 import { fechaFinal, totalConteo } from '../lib/modelo.js';
+import { filasDePagina, evaluarPagina, ESTADOS } from '../lib/verificacion.js';
 import * as db from '../lib/db.js';
 
 const ESTADO_CHIP = { leido: 'ok', parcial: 'aviso', error: 'error', clasificado: '' };
@@ -168,18 +169,18 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
                   <option value="todos">Todo lo pendiente</option>
                 </select>
               </label>
-              <button className="btn" type="button" disabled={ocupado || !candidatos.length} onClick={leer}>Leer {fmt(candidatos.length)} archivos</button>
+              <button className="btn" type="button" disabled={ocupado || !candidatos.length} onClick={leer}>Leer y verificar {fmt(candidatos.length)} archivos</button>
               {ocupado && lectura?.enCurso && <button className="btn peligro" type="button" onClick={() => { cancelar.current = true; }}>Detener al terminar la página</button>}
               <button className="btn sec" type="button" onClick={async () => { await cerrarSesion(); setSesion((s) => ({ ...s, sesion: false })); }}>Cerrar sesión</button>
             </div>
-            <p className="nota">Cada página escaneada es una consulta a la IA. Las páginas con texto digital se leen sin IA y las páginas escaneadas dos veces se omiten. Lo ya leído queda guardado y no se repite.</p>
+            <p className="nota">Cada página escaneada es una consulta a la IA. Si su número no coincide con el conteo automático, se verifica sola con un segundo lector (tercer filtro); para verificar todo un sector o mes usa la pestaña Verificación. Las páginas con texto digital se leen sin IA y las escaneadas dos veces se omiten. Lo ya leído queda guardado y no se repite.</p>
           </>
         )}
         {sinContenido > 0 && <p className="nota">{fmt(sinContenido)} archivos sin leer no tienen su ZIP cargado en esta sesión: vuelve a cargar el ZIP para leerlos.</p>}
         {lectura && (
           <div aria-live="polite">
             <div className="progreso" aria-hidden="true"><span style={{ transform: `scaleX(${pct(lectura.hechos, lectura.archivos)})` }} /></div>
-            <p className="nota">{fmt(lectura.hechos)} de {fmt(lectura.archivos)} archivos · {fmt(lectura.paginas)} páginas · {fmt(lectura.paginasIA)} leídas con IA · {fmt(lectura.errores)} con error · {lectura.actual || ''}</p>
+            <p className="nota">{fmt(lectura.hechos)} de {fmt(lectura.archivos)} archivos · {fmt(lectura.paginas)} páginas · {fmt(lectura.paginasIA)} leídas con IA · {fmt(lectura.verificadas)} verificadas · {fmt(lectura.discrepancias)} discrepancias · {fmt(lectura.errores)} con error · {lectura.actual || ''}</p>
           </div>
         )}
       </Bloque>
@@ -209,7 +210,7 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
             <thead><tr><th>Archivo</th><th>Sub.</th><th>Tema</th><th>Sector</th><th>Fecha</th><th>Tipo</th><th>Estado</th><th className="n">Asistentes</th><th>Corregir</th></tr></thead>
             <tbody>
               {visibles.slice(0, 600).map((r) => {
-                const filas = r.lectura?.paginas?.reduce((n, p) => n + (p.filas?.length || 0), 0);
+                const filas = r.lectura?.paginas?.reduce((n, p) => n + (p.fuente === 'ia' ? filasDePagina(r, p).length : 0), 0);
                 const evid = ROLES_EVIDENCIA.has(r.clas.rol);
                 return (
                   <tr key={r.fp}>
@@ -275,6 +276,7 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
                   </div>
                   <div style={{ flex: '1 1 480px', minWidth: 0 }}>
                     <p><strong>Página {p.i}</strong> · <span className="chip">{p.fuente}</span> {p.tipo && <span className="chip">{p.tipo}</span>} {p.fecha && <span className="chip">{p.fecha}</span>} {p.duplicadaDe && <span className="chip aviso">repite la página {p.duplicadaDe}</span>} {p.girada && <span className="chip aviso">girada</span>}</p>
+                    {p.fuente === 'ia' && (() => { const e = evaluarPagina(verRec, p); return <p className="nota">Automático {fmt(e.cv)} · Lectura {fmt(e.ia)} · Verificación {fmt(e.ver)} → <strong>{fmt(e.final)}</strong> <span className={`chip ${ESTADOS[e.estado].tono}`}>{ESTADOS[e.estado].texto}</span></p>; })()}
                     {p.tema_texto && <p className="nota">Tema: {p.tema_texto}</p>}
                     {p.error && <p className="aviso-caja error">{p.error}</p>}
                     {p.filas?.length > 0 && (
