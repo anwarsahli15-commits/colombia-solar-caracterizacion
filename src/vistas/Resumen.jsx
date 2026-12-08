@@ -17,7 +17,7 @@ export default function Resumen({ m, ir, elegirMes }) {
         <p className="aviso-caja aviso">{sinContar} jornada(s) tienen listas sin contar porque su ZIP no está cargado en esta sesión. Carga los ZIP en “Archivos y carga” y se cuentan solas.</p>
       )}
       {m.porCorregir.length > 0 && (
-        <p className="aviso-caja aviso">{m.porCorregir.length} lista(s) no se pudieron contar completas de forma automática (fotos de planillas o formato distinto). <a href="#/archivos?revisar=1">Revisarlas y escribir el número</a>. Las demás ya están contadas.</p>
+        <p className="aviso-caja aviso">{m.porCorregir.length} lista(s) tienen páginas que no pasaron la auditoría automática (los dos métodos de conteo no coinciden o hay dos listas en la imagen). <a href="#/verificacion">Revisarlas y escribir el número real</a>. Las demás quedaron verificadas.</p>
       )}
       <section aria-label="Asistentes del componente 8" className="rejilla">
         <Kpi oscuro titulo="Asistentes · Componente 8" valor={m.total.asistencias} origen="calculado"

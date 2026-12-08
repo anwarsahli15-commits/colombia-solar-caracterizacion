@@ -1,10 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Bloque, fmt, fechaCorta, enmascarar } from '../ui.jsx';
-import { cargarFuentes, porLeer, leerArchivos, guardarManual, hayContenido } from '../lib/procesar.js';
-import { abrirSesion, cerrarSesion } from '../lib/servidor.js';
+import { Bloque, fmt, fechaCorta } from '../ui.jsx';
+import { cargarFuentes, guardarManual } from '../lib/procesar.js';
 import { ROLES_EVIDENCIA } from '../lib/classify.js';
 import { fechaFinal, totalConteo } from '../lib/modelo.js';
-import { filasDePagina, evaluarPagina, ESTADOS } from '../lib/verificacion.js';
+import { resumenAuditoria } from '../lib/auditoria.js';
 import * as db from '../lib/db.js';
 
 const ESTADO_CHIP = { leido: 'ok', parcial: 'aviso', error: 'error', clasificado: '' };
@@ -17,21 +16,15 @@ function descargar(nombre, contenido, tipo) {
 }
 const csv = (filas) => '﻿' + filas.map((f) => f.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
 
-export default function Archivos({ registros, recargar, sesion, setSesion, m, conteo, contarPendientes }) {
+export default function Archivos({ registros, recargar, m, conteo, contarPendientes }) {
   const [arrastre, setArrastre] = useState(false);
   const [carga, setCarga] = useState(null);
-  const [lectura, setLectura] = useState(null);
   const [ocupado, setOcupado] = useState(false);
-  const [clave, setClave] = useState('');
   const [msg, setMsg] = useState(null);
-  const [alcance, setAlcance] = useState('todos');
   const [filtro, setFiltro] = useState({ q: '', estado: /revisar=1/.test(window.location.hash) ? 'revisar' : 'evidencia' });
-  const [verRec, setVerRec] = useState(null);
   const cancelar = useRef(false);
-  const dlg = useRef(null);
 
-  const candidatos = useMemo(() => porLeer(registros, alcance), [registros, alcance, carga]);
-  const sinContenido = registros.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && /\.pdf$/i.test(r.nombre) && r.estado !== 'leido' && !hayContenido(r.fp)).length;
+  const auditoria = useMemo(() => resumenAuditoria(registros.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && /\.pdf$/i.test(r.nombre) && !/Encuesta iconogr/i.test(r.clas.tema)), m.repetidas), [registros, m.repetidas]);
   const sinContar = registros.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && /\.pdf$/i.test(r.nombre) && !r.conteo && !r.manual && !r.lectura).length;
 
   async function procesar(files) {
@@ -45,25 +38,6 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
     } catch (e) {
       setMsg({ tipo: 'error', texto: `No se pudo procesar: ${e.message}` });
     } finally { setOcupado(false); }
-  }
-
-  async function leer() {
-    setOcupado(true); setMsg(null); cancelar.current = false;
-    try {
-      const r = await leerArchivos(candidatos, { onProgreso: (p) => setLectura({ ...p, enCurso: true }), cancelado: () => cancelar.current });
-      setLectura({ ...r, enCurso: false });
-    } catch (e) {
-      setMsg({ tipo: 'error', texto: e.status === 401 ? 'La sesión venció. Vuelve a ingresar la clave de acceso.' : e.message });
-      if (e.status === 401) setSesion((s) => ({ ...s, sesion: false }));
-    } finally { setOcupado(false); await recargar(); }
-  }
-
-  async function entrar(e) {
-    e.preventDefault();
-    const r = await abrirSesion(clave);
-    setClave('');
-    if (r.ok) { setSesion((s) => ({ ...s, sesion: true })); setMsg({ tipo: 'ok', texto: 'Sesión abierta por 12 horas.' }); }
-    else setMsg({ tipo: 'error', texto: r.data?.error || 'No se pudo abrir la sesión.' });
   }
 
   const visibles = useMemo(() => {
@@ -103,9 +77,7 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
     await db.borrarTodo();
     await recargar();
   }
-  function abrir(r) { setVerRec(r); setTimeout(() => dlg.current?.showModal(), 0); }
 
-  const pct = (a, b) => (b ? Math.min(1, a / b) : 0);
 
   return (
     <>
@@ -133,59 +105,24 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
         )}
       </Bloque>
 
-      <Bloque titulo="2. Asistentes" id="conteo" nota="Se cuentan solos al cargar los ZIP, en este computador y sin costo">
-        <p className="nota">Cada lista de asistencia (actas, listados e informes) se revisa página por página: se ubica la tabla, se endereza la página si viene girada, se descarta el encabezado y se cuentan las filas con nombre o documento escritos. Las páginas escaneadas dos veces se cuentan una vez. Si un número no te cuadra, corrígelo en la tabla de abajo con “Corregir”.</p>
+      <Bloque titulo="2. Asistentes y auditoría" id="conteo" nota="Se cuentan y auditan solos al cargar los ZIP, en este computador y sin costo">
+        <p className="nota">Cada lista de asistencia (actas, listados e informes) se revisa página por página en este computador, sin IA: se ubica la tabla, se endereza la página si viene girada, se descarta el encabezado y se cuentan las filas dos veces con criterios distintos (tinta en nombre o documento, y trazos de letra a mano). Si los dos conteos coinciden, la página queda verificada; si no, queda para revisar en la pestaña <a href="#/verificacion">Verificación</a>, donde ves la página y escribes el número real. Las hojas escaneadas dos veces se cuentan una vez.</p>
         {conteo?.enCurso ? (
           <div aria-live="polite">
             <div className="progreso" aria-hidden="true"><span style={{ transform: `scaleX(${conteo.archivos ? conteo.hechos / conteo.archivos : 0})` }} /></div>
             <p className="nota">Contando: {fmt(conteo.hechos)} de {fmt(conteo.archivos)} listas · {fmt(conteo.filas)} filas · {conteo.actual}</p>
           </div>
         ) : (
-          <p className="aviso-caja ok">{fmt(registros.filter((r) => r.conteo).length)} listas contadas · {fmt(m.total.asistencias)} asistentes en el tablero{sinContar ? ` · ${fmt(sinContar)} listas sin contar (carga su ZIP)` : ''}.</p>
-        )}
-      </Bloque>
-
-      <Bloque titulo="3. Leer nombres: personas repetidas y números de casa" id="lectura" nota="Lee nombre, documento y casa de cada fila con IA">
-        <p className="nota">Con los nombres leídos, el tablero no cuenta dos veces a una persona que aparece repetida en la misma lista; en casa a casa cuenta cada casa una sola vez (aunque la visiten en otra jornada) y deja marcadas las casas sin número para que escribas el número en 8.2 Capacitación.</p>
-        {(sesion.sinServidor || !sesion.configurado) && <p className="aviso-caja aviso">Falta activarla: necesita la clave de la API de Claude en Vercel (variables ANTHROPIC_API_KEY, APP_ACCESS_KEY y SESSION_SECRET). Mientras tanto los asistentes se cuentan por filas, sin detectar repetidos.</p>}
-        {sesion.configurado && !sesion.sesion && (
-          <form onSubmit={entrar} className="btn-fila" style={{ alignItems: 'flex-end' }}>
-            <input type="text" name="username" autoComplete="username" value="tablero-componente-8" readOnly hidden />
-            <label className="campo">Clave de acceso
-              <input type="password" autoComplete="current-password" value={clave} onChange={(e) => setClave(e.target.value)} required />
-            </label>
-            <button className="btn" type="submit">Abrir sesión</button>
-          </form>
-        )}
-        {sesion.sesion && (
           <>
-            <div className="btn-fila" style={{ alignItems: 'flex-end' }}>
-              <label className="campo">Qué leer
-                <select value={alcance} onChange={(e) => setAlcance(e.target.value)}>
-                  <option value="casa">Capacitación casa a casa</option>
-                  <option value="8.2">8.2 Capacitación (todo)</option>
-                  <option value="8.1">8.1 Socialización y sensibilización</option>
-                  <option value="8.3">8.3 Divulgación</option>
-                  <option value="todos">Todo lo pendiente</option>
-                </select>
-              </label>
-              <button className="btn" type="button" disabled={ocupado || !candidatos.length} onClick={leer}>Leer y verificar {fmt(candidatos.length)} archivos</button>
-              {ocupado && lectura?.enCurso && <button className="btn peligro" type="button" onClick={() => { cancelar.current = true; }}>Detener al terminar la página</button>}
-              <button className="btn sec" type="button" onClick={async () => { await cerrarSesion(); setSesion((s) => ({ ...s, sesion: false })); }}>Cerrar sesión</button>
-            </div>
-            <p className="nota">Cada página escaneada es una consulta a la IA. Si su número no coincide con el conteo automático, se verifica sola con un segundo lector (tercer filtro); para verificar todo un sector o mes usa la pestaña Verificación. Las páginas con texto digital se leen sin IA y las escaneadas dos veces se omiten. Lo ya leído queda guardado y no se repite.</p>
+            <p className="aviso-caja ok">{fmt(registros.filter((r) => r.conteo).length)} listas contadas · {fmt(m.total.asistencias)} asistentes en el tablero{sinContar ? ` · ${fmt(sinContar)} listas sin contar (carga su ZIP)` : ''}.</p>
+            {auditoria.paginas.length > 0 && (
+              <p className={`aviso-caja ${auditoria.revisar ? 'aviso' : 'ok'}`}>Auditoría automática: {fmt(auditoria.verificadas)} páginas verificadas por los dos métodos ({fmt(auditoria.filasVerificadas)} filas){auditoria.repetidas ? ` · ${fmt(auditoria.repetidas)} hojas repetidas descartadas` : ''}{auditoria.corregidas ? ` · ${fmt(auditoria.corregidas)} corregidas a mano` : ''} · {auditoria.revisar ? <><strong>{fmt(auditoria.revisar)} páginas por revisar</strong> en <a href="#/verificacion">Verificación</a></> : 'ninguna página por revisar'}.</p>
+            )}
           </>
         )}
-        {sinContenido > 0 && <p className="nota">{fmt(sinContenido)} archivos sin leer no tienen su ZIP cargado en esta sesión: vuelve a cargar el ZIP para leerlos.</p>}
-        {lectura && (
-          <div aria-live="polite">
-            <div className="progreso" aria-hidden="true"><span style={{ transform: `scaleX(${pct(lectura.hechos, lectura.archivos)})` }} /></div>
-            <p className="nota">{fmt(lectura.hechos)} de {fmt(lectura.archivos)} archivos · {fmt(lectura.paginas)} páginas · {fmt(lectura.paginasIA)} leídas con IA · {fmt(lectura.verificadas)} verificadas · {fmt(lectura.discrepancias)} discrepancias · {fmt(lectura.errores)} con error · {lectura.actual || ''}</p>
-          </div>
-        )}
       </Bloque>
 
-      <Bloque titulo="4. Archivos registrados" id="registro" nota={`${fmt(registros.length)} archivos únicos · ${fmt(m.resumenArchivos.leidos)} leídos`}
+      <Bloque titulo="3. Archivos registrados" id="registro" nota={`${fmt(registros.length)} archivos únicos · ${fmt(m.resumenArchivos.leidos)} leídos`}
         acciones={<div className="btn-fila">
           <button className="btn sec" type="button" onClick={exportarJornadas} disabled={!registros.length}>Exportar jornadas (CSV)</button>
           <button className="btn sec" type="button" onClick={exportarAsistentes} disabled={!registros.length}>Exportar asistentes (CSV)</button>
@@ -210,7 +147,7 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
             <thead><tr><th>Archivo</th><th>Sub.</th><th>Tema</th><th>Sector</th><th>Fecha</th><th>Tipo</th><th>Estado</th><th className="n">Asistentes</th><th>Corregir</th></tr></thead>
             <tbody>
               {visibles.slice(0, 600).map((r) => {
-                const filas = r.lectura?.paginas?.reduce((n, p) => n + (p.fuente === 'ia' ? filasDePagina(r, p).length : 0), 0);
+                const filas = r.lectura?.paginas?.reduce((n, p) => n + (p.filas?.length || 0), 0);
                 const evid = ROLES_EVIDENCIA.has(r.clas.rol);
                 return (
                   <tr key={r.fp}>
@@ -221,14 +158,13 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
                     <td className="num">{fechaCorta(fechaFinal(r))}</td>
                     <td>{r.clas.rol}</td>
                     <td><span className={`chip ${ESTADO_CHIP[r.estado] || ''}`}>{r.estado}</span></td>
-                    <td className="n">{r.manual ? `${fmt(r.manual.registros)} (corregido)` : r.lectura ? fmt(filas) : r.conteo ? fmt(totalConteo(r)) : evid && /\.pdf$/i.test(r.nombre) ? 'sin contar' : '—'}</td>
+                    <td className="n">{r.manual ? `${fmt(r.manual.registros)} (corregido)` : r.lectura ? fmt(filas) : r.conteo ? fmt(totalConteo(r, m.repetidas)) : evid && /\.pdf$/i.test(r.nombre) ? 'sin contar' : '—'}</td>
                     <td>
                       {evid ? (
                         <form className="btn-fila" onSubmit={async (e) => { e.preventDefault(); const v = e.currentTarget.elements.n.value; if (v === '') { await guardarManual(r, null); } else { await guardarManual(r, v); } await recargar(); }}>
                           <label className="sr" htmlFor={`m-${r.fp}`}>Corregir número de asistentes de {r.nombre}</label>
-                          <input id={`m-${r.fp}`} name="n" type="number" min="0" defaultValue={r.manual?.registros ?? ''} placeholder={r.conteo ? String(totalConteo(r)) : 'filas'} />
+                          <input id={`m-${r.fp}`} name="n" type="number" min="0" defaultValue={r.manual?.registros ?? ''} placeholder={r.conteo ? String(totalConteo(r, m.repetidas)) : 'filas'} />
                           <button className="btn sec" type="submit">Guardar</button>
-                          {r.lectura && <button className="btn sec" type="button" onClick={() => abrir(r)}>Ver lectura</button>}
                         </form>
                       ) : null}
                     </td>
@@ -259,42 +195,6 @@ export default function Archivos({ registros, recargar, sesion, setSesion, m, co
         </Bloque>
       </div>
 
-      <dialog ref={dlg} onClose={() => setVerRec(null)} aria-labelledby="dlg-t">
-        {verRec && (
-          <>
-            <div className="dialogo-cab">
-              <h2 id="dlg-t" style={{ fontSize: 17 }}>{verRec.nombre}</h2>
-              <button className="btn sec" type="button" onClick={() => dlg.current.close()}>Cerrar</button>
-            </div>
-            <div className="dialogo-cuerpo">
-              <p className="nota">{verRec.paths.join(' · ')}</p>
-              <p className="nota">Fecha del contenido: {verRec.lectura.fechaContenido || 'no encontrada'} · Fecha de carpeta: {verRec.clas.fecha || '—'} · {verRec.lectura.numPaginas} páginas</p>
-              {verRec.lectura.paginas.map((p) => (
-                <div key={p.i} className="dos" style={{ alignItems: 'flex-start' }}>
-                  <div style={{ flex: '0 1 200px' }}>
-                    {p.miniatura ? <img src={p.miniatura} alt={`Página ${p.i}`} style={{ width: '100%', border: '1px solid var(--border)', borderRadius: 6 }} /> : <div className="nota">Página {p.i} con texto digital</div>}
-                  </div>
-                  <div style={{ flex: '1 1 480px', minWidth: 0 }}>
-                    <p><strong>Página {p.i}</strong> · <span className="chip">{p.fuente}</span> {p.tipo && <span className="chip">{p.tipo}</span>} {p.fecha && <span className="chip">{p.fecha}</span>} {p.duplicadaDe && <span className="chip aviso">repite la página {p.duplicadaDe}</span>} {p.girada && <span className="chip aviso">girada</span>}</p>
-                    {p.fuente === 'ia' && (() => { const e = evaluarPagina(verRec, p); return <p className="nota">Automático {fmt(e.cv)} · Lectura {fmt(e.ia)} · Verificación {fmt(e.ver)} → <strong>{fmt(e.final)}</strong> <span className={`chip ${ESTADOS[e.estado].tono}`}>{ESTADOS[e.estado].texto}</span></p>; })()}
-                    {p.tema_texto && <p className="nota">Tema: {p.tema_texto}</p>}
-                    {p.error && <p className="aviso-caja error">{p.error}</p>}
-                    {p.filas?.length > 0 && (
-                      <div className="tabla-caja">
-                        <table>
-                          <thead><tr><th>N.º</th><th>Nombre</th><th>Documento</th><th>Casa</th></tr></thead>
-                          <tbody>{p.filas.map((f, i) => <tr key={i}><td>{f.n ?? '—'}</td><td>{f.nombre || '—'}</td><td className="num">{enmascarar(f.documento, false)}</td><td>{f.casa || '—'}</td></tr>)}</tbody>
-                        </table>
-                      </div>
-                    )}
-                    {p.notas && <p className="nota">{p.notas}</p>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </dialog>
     </>
   );
 }

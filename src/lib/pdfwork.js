@@ -92,13 +92,13 @@ export async function paginasDePdf(blob, { cancelado, ancho = ANCHO_OBJETIVO, so
   return { numPaginas, paginas: salida };
 }
 
-function miniatura(canvas) {
+function miniatura(canvas, lado = 360) {
   const c = document.createElement('canvas');
-  const k = 360 / Math.max(canvas.width, canvas.height);
+  const k = lado / Math.max(canvas.width, canvas.height);
   c.width = Math.round(canvas.width * k);
   c.height = Math.round(canvas.height * k);
   c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.6);
+  return c.toDataURL('image/jpeg', lado < 360 ? 0.55 : 0.6);
 }
 
 // Conteo automático (sin IA): cuenta filas diligenciadas de cada página escaneada.
@@ -110,7 +110,6 @@ export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
   const doc = await tarea.promise;
   const numPaginas = doc.numPages;
   const paginas = [];
-  const hashes = [];
   let fechaContenido = null;
   try {
     for (let i = 1; i <= numPaginas; i++) {
@@ -135,14 +134,17 @@ export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, canvas, viewport: vp }).promise;
       const hash = dHash(canvas);
-      const previa = hashes.findIndex((h) => distancia(h, hash) <= 3);
-      hashes.push(hash);
-      if (previa >= 0) {
-        paginas.push({ i, duplicadaDe: previa + 1, filas: 0 });
-      } else {
-        const r = contarFilasPagina(ctx.getImageData(0, 0, canvas.width, canvas.height), { renglones, pagina: i });
-        paginas.push({ i, filas: r.filas, tabla: r.tabla, estimado: !!r.estimado, revisar: !!r.revisar, filasImpresas: r.filasImpresas || 0, giro: r.giro || 0, blanco: Math.round((r.blanco || 0) * 100) / 100 });
-      }
+      const r = contarFilasPagina(ctx.getImageData(0, 0, canvas.width, canvas.height), { renglones, pagina: i });
+      const pag = {
+        i, filas: r.filas, filasA: r.filasA ?? r.filas, filasB: r.filasB ?? r.filas, coinciden: r.coinciden ?? null,
+        tabla: r.tabla, estimado: !!r.estimado, revisar: !!r.revisar, motivos: r.motivos || [], dosTablas: !!r.dosTablas, foto: !!r.foto,
+        filasImpresas: r.filasImpresas || 0, giro: r.giro || 0, blanco: Math.round((r.blanco || 0) * 100) / 100,
+        h: hash, mini: miniatura(canvas, 300),
+      };
+      // La misma hoja escaneada dos veces: misma huella de la página Y mismo conteo con los dos métodos.
+      const previa = paginas.find((q) => q.h && !q.duplicadaDe && distancia(q.h, hash) <= 3 && q.filasA === pag.filasA && q.filasB === pag.filasB);
+      if (previa) { pag.duplicadaDe = previa.i; pag.filasLeidas = pag.filas; pag.filas = 0; }
+      paginas.push(pag);
       canvas.width = 0; canvas.height = 0;
       page.cleanup();
     }

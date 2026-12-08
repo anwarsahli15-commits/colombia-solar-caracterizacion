@@ -12,12 +12,25 @@ Por sector: PB1, PB2, Etapa 1, Mukura, 7 de Abril y cualquier otro que aparezca 
 
 1. En **Archivos y carga**, arrastra los ZIP de OneDrive (sirven de más de 1 GB) o elige la carpeta descomprimida. Los archivos se leen en el navegador, uno por uno; no se suben a ningún servidor.
 2. El tablero clasifica cada archivo por subcomponente, tema, sector, fecha y tipo (acta, listado, evaluación, foto, captura, pieza) y cuenta las **jornadas** (sector + tema + fecha).
-3. **Cuenta los asistentes solo**, sin IA y sin costo: en cada lista (actas, listados, informes) ubica la tabla, endereza la página si viene girada, descarta el encabezado y cuenta las filas con nombre o documento escritos. Validado con las actas del 7, 8 y 9 de julio de 7 de Abril (257 de 258 filas) y las listas casa a casa (450 casas frente a 453 de la revisión manual). Las listas que no se pueden leer (fotos inclinadas) quedan marcadas para escribir el número a mano en Archivos → Corregir.
-4. Opcional, con la clave de acceso, **lee nombres y documentos con IA**: cada página escaneada se convierte en imagen y se envía a `/api/leer`, que la transcribe con la API de Claude. Las páginas con texto digital se leen sin IA y las páginas escaneadas dos veces se omiten.
+3. **Cuenta y audita los asistentes solo**, sin IA y sin costo, como lo haría una persona (ver *Método de lectura*). Las páginas dudosas quedan en la pestaña **Verificación**, con su imagen, para escribir el número real.
+4. **Verificación**: por sector, mes y subcomponente muestra cuántas páginas quedaron verificadas por los dos métodos, cuáles hay que mirar y cuáles se corrigieron a mano; se exporta en CSV.
 5. Lo leído se guarda en el navegador (IndexedDB) con la huella de cada archivo (CRC-32 + tamaño). Si vuelves a cargar el mismo ZIP o un ZIP nuevo que repite archivos, lo ya contado **no se suma dos veces**.
 6. Filtra el tablero por **sector** y por **mes** (o todos los meses). Tocar una columna del gráfico de meses también filtra.
 7. **Descargar soportes** arma un ZIP con los archivos del sector y mes elegidos (y del subcomponente de la pestaña abierta), renombrados así: `<Sector> <Subcomponente> <Tema> <fecha> <Tipo de documento>.pdf`, por ejemplo `PB1 Capacitación casa a casa 08 septiembre 2026 Listado de asistencia.pdf`. Trae un `Indice de soportes.csv` con la ruta original de cada archivo. Requiere que los ZIP del consorcio estén cargados en la sesión.
 8. Exporta el respaldo (JSON) para pasar lo leído a otro computador, y las jornadas o los asistentes en CSV.
+
+## Método de lectura (conteo.js y auditoria.js)
+
+1. **¿Es una lista?** Las páginas con texto digital son actas. Las fotos del evento (poco papel blanco) no son listas.
+2. **Tabla**: ubica las líneas, endereza la página (90° y ±8°), encuentra la columna "No." y descarta el encabezado impreso (títulos de columna, barra oscura o fila más alta).
+3. **Dos lecturas por fila**, con criterios distintos:
+   - **A · tinta**: hay tinta en las celdas de nombre o documento (la tinta que solo aparece en firma o correo suele venir de la fila de arriba, de un doblez o del borde).
+   - **B · letra a mano**: se borra lo que está impreso igual en todas las filas de la columna (números, líneas, puntos guía) y se buscan trazos con altura de letra que crucen varias veces cada renglón; una raya, un doblez o un punto no cuentan.
+4. **Auditoría**: si A y B coinciden, la página queda *Verificada*. Si no, se toma el menor (el error típico es contar de más) y queda *Revisar*. También va a *Revisar* si hay dos listas en la misma imagen o filas llenas separadas por varias vacías.
+5. **Hojas repetidas**: la misma hoja escaneada dos veces (misma huella de imagen y mismo conteo con A y B), en el mismo archivo o en otro de la misma jornada, se cuenta una vez.
+6. **Corrección humana**: en Verificación se ve la página en grande y se escribe el número real; ese número manda y se conserva aunque se vuelva a contar.
+
+Validación contra conteo manual: actas de julio de 7 de Abril 108/109, 61/61 y 88/88 filas; planillas FO-SOC-004 de Mesa de ayuda y Taller de inquietudes 20/20, 16/16, 15/15, 17/17 y 16/15.
 
 ## Reglas de conteo
 
@@ -35,29 +48,18 @@ Siguen la guía de lectura de archivos del programa:
 
 ## Despliegue en Vercel
 
-Variables de entorno (tipo **Secret**, solo servidor; nunca con prefijo `VITE_`):
-
-| Variable | Uso |
-|---|---|
-| `ANTHROPIC_API_KEY` | Clave de la API de Claude para leer las planillas |
-| `APP_ACCESS_KEY` | Clave que se escribe en el tablero para habilitar la lectura |
-| `SESSION_SECRET` | Cadena aleatoria de 64 caracteres para firmar la cookie de sesión |
-| `ANTHROPIC_MODEL` | Opcional; modelo de la lectura (filtro 2). Por defecto `claude-sonnet-5-5` |
-| `ANTHROPIC_MODEL_VERIFICACION` | Opcional; modelo de la verificación (filtro 3). Por defecto `claude-opus-5-5`; si no existe en la cuenta usa el de lectura |
-
-Sin estas variables el tablero funciona igual para contar jornadas; la lectura con IA queda deshabilitada y se pueden registrar conteos manuales.
+Sitio estático (Vite). No necesita variables de entorno ni servidor: todo se procesa en el navegador.
 
 ## Seguridad y datos personales
 
-- La clave de la IA vive solo en la función `/api/leer`. El navegador recibe una cookie `HttpOnly; Secure; SameSite=Strict` firmada, válida 12 horas.
-- `/api/leer` exige sesión, valida la imagen, limita peticiones por IP (en memoria, por instancia) y devuelve solo campos filtrados.
-- Las imágenes de las planillas pasan por la API de Claude para transcribirse y no se guardan en el servidor. Nombres, documentos y teléfonos de beneficiarios quedan en el navegador de quien carga y en los respaldos que exporte: trátalos según la política de datos personales de GECELCA (Ley 1581 de 2012).
-- Cabeceras: CSP estricta, HSTS, `nosniff`, `frame-ancestors 'none'`, `noindex`.
+- Los ZIP y las planillas no salen del computador de quien los carga: no hay servidor ni IA externa.
+- Lo contado se guarda en el navegador (IndexedDB) y en los respaldos que se exporten; las miniaturas de las planillas contienen datos personales de beneficiarios: trátalos según la política de datos personales de GECELCA (Ley 1581 de 2012).
+- Cabeceras: CSP estricta (`connect-src 'self'`), HSTS, `nosniff`, `frame-ancestors 'none'`, `noindex`.
 
 ## Desarrollo
 
 ```bash
 npm install
-npm run dev      # interfaz (sin /api)
+npm run dev
 npm run build
 ```

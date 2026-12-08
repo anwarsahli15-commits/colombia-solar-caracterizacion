@@ -1,6 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { construirModelo, ORDEN_SECTORES } from './lib/modelo.js';
-import { estadoSesion } from './lib/servidor.js';
 import * as db from './lib/db.js';
 import Resumen from './vistas/Resumen.jsx';
 import SubVista from './vistas/SubVista.jsx';
@@ -32,14 +31,12 @@ export default function App() {
   const [nav, setNav] = useState(leerHash);
   const [registros, setRegistros] = useState([]);
   const [cargando, setCargando] = useState(true);
-  const [sesion, setSesion] = useState({ configurado: false, sesion: false });
   const [conteo, setConteo] = useState(null);
   const contando = React.useRef(false);
 
   const recargar = useCallback(async () => setRegistros(await db.todosActualizados()), []);
   useEffect(() => {
     recargar().finally(() => setCargando(false));
-    estadoSesion().then(setSesion);
     const f = () => setNav(leerHash());
     window.addEventListener('hashchange', f);
     return () => window.removeEventListener('hashchange', f);
@@ -156,17 +153,17 @@ export default function App() {
         {!cargando && !vacio && nav.tab === 'sectores' && <Sectores m={m} elegir={(s) => ir('resumen', s)} />}
         {!cargando && !vacio && nav.tab === 'verificacion' && (
           <Suspense fallback={<p className="nota">Cargando verificación…</p>}>
-            <Verificacion registros={registros} sector={nav.sector} mes={nav.mes} sesion={sesion} recargar={recargar} />
+            <Verificacion registros={registros} sector={nav.sector} mes={nav.mes} recargar={recargar} />
           </Suspense>
         )}
         {!cargando && nav.tab === 'archivos' && (
           <Suspense fallback={<p className="nota">Cargando herramientas de lectura…</p>}>
-            <Archivos registros={registros} recargar={recargar} sesion={sesion} setSesion={setSesion} m={m} conteo={conteo} contarPendientes={contarPendientes} />
+            <Archivos registros={registros} recargar={recargar} m={m} conteo={conteo} contarPendientes={contarPendientes} />
           </Suspense>
         )}
       </main>
       <footer className="pie">
-        GECELCA · Gerencia de Sistemas de Gestión. Los datos se guardan solo en este navegador; las planillas se leen en el servidor sin almacenarse. Reglas de conteo: guía de lectura de archivos del programa.
+        GECELCA · Gerencia de Sistemas de Gestión. Los datos y las planillas se procesan solo en este navegador, sin IA y sin enviarse a ningún servidor. Reglas de conteo: guía de lectura de archivos del programa.
       </footer>
     </>
   );

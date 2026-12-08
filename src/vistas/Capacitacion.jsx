@@ -79,13 +79,13 @@ export default function Capacitacion({ m, recargar }) {
             </div>
           ) : <p className="aviso-caja ok">Todas las casas leídas tienen número.</p>
         ) : (
-          <p className="aviso-caja aviso">Sin leer los nombres, el tablero cuenta {fmt(cc.casasEstimadas)} casas por filas diligenciadas, pero no puede saber cuáles traen número de casa ni si una casa se repitió en otra jornada. Para eso hay que leer las listas en “Archivos y carga” → “Nombres y documentos con IA”.</p>
+          <p className="aviso-caja aviso">El tablero cuenta {fmt(cc.casasEstimadas)} casas por filas diligenciadas y auditadas (cada fila es una casa visitada con los 4 temas). El número de casa escrito a mano no se transcribe automáticamente; las hojas repetidas sí se descartan. Las páginas dudosas se revisan en la pestaña <a href="#/verificacion?sub=8.2">Verificación</a>.</p>
         )}
       </Bloque>
 
       <Bloque titulo="Casas capacitadas" id="cc-casas" nota="Una fila por casa; los temas se unen entre planillas y fechas">
         {!conNombres ? (
-          <p className="aviso-caja info">Las casas se cuentan por filas diligenciadas: cada fila es una casa visitada con los 4 temas. Para ver la lista de casas por número de casa y nombre, usa la lectura con IA (opcional) en Archivos y carga.</p>
+          <p className="aviso-caja info">Las casas se cuentan por filas diligenciadas y auditadas: cada fila es una casa visitada con los 4 temas. Las páginas dudosas se revisan en la pestaña Verificación.</p>
         ) : (
           <>
             <div className="btn-fila">
