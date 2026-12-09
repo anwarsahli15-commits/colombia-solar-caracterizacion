@@ -161,7 +161,7 @@ async function huellaContenido(canvas) {
   return Array.from(h.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
+export async function contarPdf(blob, { cancelado, renglones = false, todasLasVistas = false } = {}) {
   const datos = new Uint8Array(await blob.arrayBuffer());
   const tarea = pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: `${import.meta.env.BASE_URL}pdfjs/wasm/`, useWasm: true });
   const doc = await tarea.promise;
@@ -177,12 +177,15 @@ export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
         const page = await doc.getPage(i);
         const tc = await page.getTextContent();
         const texto = tc.items.map((it) => it.str).join(' ').replace(/\s+/g, ' ').trim();
-        if (texto.length > 250) {
+        const esTexto = texto.length > 250;
+        if (esTexto) {
           const f = fechaDeTexto(texto);
           if (f && !fechaContenido) fechaContenido = f;
-          paginas.push({ i, texto: true, filas: 0 });
-          page.cleanup();
-          continue;
+          if (!todasLasVistas) {
+            paginas.push({ i, texto: true, filas: 0 });
+            page.cleanup();
+            continue;
+          }
         }
         const v1 = page.getViewport({ scale: 1 });
         const vp = page.getViewport({ scale: Math.min(3, LADO_CONTEO / Math.max(v1.width, v1.height)) });
@@ -194,6 +197,10 @@ export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         await page.render({ canvasContext: ctx, canvas, viewport: vp }).promise;
         page.cleanup();
+        if (esTexto) { // acta digital de una capacitación: solo se guarda la imagen para revisarla
+          paginas.push({ i, texto: true, filas: 0, vista: canvas.toDataURL('image/jpeg', 0.62), mini: miniatura(canvas, 300) });
+          continue;
+        }
         const hash = dHash(canvas);
         const hc = await huellaContenido(canvas);
         const r = await contarImagen(ctx.getImageData(0, 0, canvas.width, canvas.height), { renglones, pagina: i });
@@ -203,12 +210,14 @@ export async function contarPdf(blob, { cancelado, renglones = false } = {}) {
           filasImpresas: r.filasImpresas || 0, giro: r.giro || 0, blanco: Math.round((r.blanco || 0) * 100) / 100,
           calidad: Number.isFinite(r.calidad) ? Math.round(r.calidad * 100) / 100 : null,
           filasDudosas: r.filasDudosas || 0, filasSoloFirma: r.filasSoloFirma || 0, filasNoLeidas: r.filasNoLeidas || 0,
-          huella: r.huella || '', geo: r.geo || null, h: hash, hc, mini: miniatura(canvas, 300),
+          huella: r.huella || '', geo: r.geo || null, perfil: r.perfil || null, perfilEnc: r.perfilEnc || null, irregularidad: r.irregularidad ?? null,
+          ...(r.formulario ? { formulario: true } : {}), ...(r.zonaFoto ? { zonaFoto: Math.round(r.zonaFoto * 100) / 100 } : {}),
+          h: hash, hc, mini: miniatura(canvas, 300),
           origen: { ancho: canvas.width, alto: canvas.height },
           ...(renglones ? { formato: 'registro' } : {}),
         };
         // La imagen completa (1400 px) se guarda para auditar en línea toda página con filas o con dudas.
-        if (pag.filas > 0 || pag.revisar || pag.coinciden === false || pag.dosTablas || (!pag.tabla && !pag.foto && pag.blanco > 0.55)) {
+        if (todasLasVistas || pag.filas > 0 || pag.revisar || pag.coinciden === false || pag.dosTablas || (!pag.tabla && !pag.foto && pag.blanco > 0.55)) {
           pag.vista = canvas.toDataURL('image/jpeg', 0.62);
         }
         paginas.push(pag);

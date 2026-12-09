@@ -1,12 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import * as db from '../lib/db.js';
 import { Kpi, Bloque, Mini, fmt, fechaCorta } from '../ui.jsx';
 import { TEMAS_CAP } from '../lib/modelo.js';
 import { TablaTemas, ListaJornadas } from './Jornadas.jsx';
 
 const NOMBRE_TEMA = Object.fromEntries(TEMAS_CAP);
+const RevisionCapacitacion = lazy(() => import('./RevisionCapacitacion.jsx'));
 
-export default function Capacitacion({ m, recargar }) {
+export default function Capacitacion({ m, recargar, registros = [], sector = 'Todos', mes = 'Todos' }) {
   const cc = m.capacitacion.casa;
   const leido = true;
   const conNombres = cc.casasLista.length > 0;
@@ -21,6 +22,9 @@ export default function Capacitacion({ m, recargar }) {
 
   return (
     <>
+      <Suspense fallback={<p className="nota">Cargando la revisión de soportes…</p>}>
+        <RevisionCapacitacion registros={registros} sector={sector} mes={mes} recargar={recargar} />
+      </Suspense>
       <section className="rejilla" aria-label="Capacitación casa a casa">
         <Kpi oscuro titulo="Capacitaciones casa a casa" valor={cc.capacitaciones} pendiente={!leido} origen="calculado"
           nota="Suma de temas recibidos por cada casa (máximo 4 por casa)" />

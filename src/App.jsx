@@ -6,6 +6,7 @@ import SubVista from './vistas/SubVista.jsx';
 import Capacitacion from './vistas/Capacitacion.jsx';
 import Sectores from './vistas/Sectores.jsx';
 import BotonSoportes from './vistas/BotonSoportes.jsx';
+import EnlaceSharePoint from './vistas/EnlaceSharePoint.jsx';
 import { mesLargo } from './lib/soportes.js';
 const Archivos = lazy(() => import('./vistas/Archivos.jsx')); // carga pdf.js y zip.js solo al usarlos
 const Verificacion = lazy(() => import('./vistas/Verificacion.jsx'));
@@ -95,7 +96,10 @@ export default function App() {
               <h1>Componente 8 · Tablero de seguimiento</h1>
             </div>
           </div>
-          {nav.tab !== 'archivos' && <a className="btn" href="#/archivos">Cargar ZIP del consorcio</a>}
+          <div className="cab-acciones">
+            <EnlaceSharePoint />
+            {nav.tab !== 'archivos' && <a className="btn" href="#/archivos">Cargar ZIP del consorcio</a>}
+          </div>
         </div>
         <nav className="tabs" aria-label="Secciones">
           {TABS.map(([k, l]) => (
@@ -148,7 +152,7 @@ export default function App() {
 
         {!cargando && !vacio && nav.tab === 'resumen' && <Resumen m={m} ir={(t) => ir(t)} elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
         {!cargando && !vacio && nav.tab === 'socializacion' && <SubVista m={m} sub="8.1" elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
-        {!cargando && !vacio && nav.tab === 'capacitacion' && <Capacitacion m={m} recargar={recargar} />}
+        {!cargando && !vacio && nav.tab === 'capacitacion' && <Capacitacion m={m} recargar={recargar} registros={registros} sector={nav.sector} mes={nav.mes} />}
         {!cargando && !vacio && nav.tab === 'divulgacion' && <SubVista m={m} sub="8.3" elegirMes={(x) => ir(nav.tab, nav.sector, x === nav.mes ? 'Todos' : x, false)} />}
         {!cargando && !vacio && nav.tab === 'sectores' && <Sectores m={m} elegir={(s) => ir('resumen', s)} />}
         {!cargando && !vacio && nav.tab === 'verificacion' && (

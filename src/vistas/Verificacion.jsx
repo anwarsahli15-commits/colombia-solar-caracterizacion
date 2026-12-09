@@ -3,7 +3,7 @@ import { Bloque, Kpi, fmt } from '../ui.jsx';
 import { seleccionarSoportes, mesLargo, NOMBRE_SUB } from '../lib/soportes.js';
 import { resumenAuditoria, relacionesDuplicado, ESTADOS, A_REVISAR } from '../lib/auditoria.js';
 import { controlesIntegridad } from '../lib/integridad.js';
-import { revisarPagina, anularRevision, decidirDuplicado, lectorDe } from '../lib/procesar.js';
+import { revisarPagina, anularRevision, decidirDuplicado, marcarNoLista, lectorDe } from '../lib/procesar.js';
 import { paginasDePdf } from '../lib/pdfwork.js';
 import { fechaFinal } from '../lib/modelo.js';
 import { ROLES_EVIDENCIA } from '../lib/classify.js';
@@ -62,7 +62,7 @@ function dibujar(canvas, img, p, mostrarFilas) {
   }
 }
 
-function Visor({ x, alto }) {
+export function Visor({ x, alto }) {
   const lienzo = useRef(null);
   const [zoom, setZoom] = useState(1);
   const [filas, setFilas] = useState(true);
@@ -114,7 +114,7 @@ function Visor({ x, alto }) {
 
 // Revisión en línea, una página a la vez: imagen original con las filas detectadas, datos del
 // motor y la decisión humana (número, motivo, observación), con historial.
-function Revisor({ paginas, recargar, responsable, inicio = 0, registros, rel }) {
+export function Revisor({ paginas, recargar, responsable, inicio = 0, registros, rel, fijas = false, alCambiar }) {
   const [idx, setIdx] = useState(inicio);
   const [guardando, setGuardando] = useState(false);
   const [motivo, setMotivo] = useState(MOTIVOS[0]);
@@ -125,11 +125,14 @@ function Revisor({ paginas, recargar, responsable, inicio = 0, registros, rel })
   const x = paginas[k];
   const claveX = x ? `${x.rec.fp}#${x.p.i}` : '';
   useEffect(() => { setIdx(inicio); }, [inicio]);
-  useEffect(() => { if (entrada.current) entrada.current.value = ''; setObs(''); setMotivo(MOTIVOS[0]); }, [claveX]);
+  useEffect(() => { if (entrada.current) entrada.current.value = ''; setObs(''); setMotivo(MOTIVOS[0]); alCambiar?.(k); }, [claveX]);
   if (!n) return <p className="aviso-caja ok">No hay páginas en este grupo.</p>;
 
   const datos = () => ({ motivo, observacion: obs, responsable });
-  async function hecho() { await recargar(); setGuardando(false); if (k >= n - 1) setIdx(Math.max(0, n - 2)); }
+  // En una lista que se achica al revisar (Por revisar) se queda en el mismo lugar; en un archivo
+  // completo (todas las páginas siguen ahí) pasa a la siguiente.
+  async function hecho() { await recargar(); setGuardando(false); if (fijas) setIdx(Math.min(n - 1, k + 1)); else if (k >= n - 1) setIdx(Math.max(0, n - 2)); }
+  async function noLista() { setGuardando(true); await marcarNoLista(x.rec.fp, x.p.i, x.final, { ...datos(), motivo: 'No es lista de asistencia' }); await hecho(); }
   async function guardar(e) {
     e.preventDefault();
     const v = entrada.current.value;
@@ -189,21 +192,24 @@ function Revisor({ paginas, recargar, responsable, inicio = 0, registros, rel })
             </label>
             <div className="btn-fila">
               <button className="btn" type="submit" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar y seguir'}</button>
-              {x.estado !== 'revisada' && <button className="btn sec" type="button" disabled={guardando} onClick={confirmar}>Confirmar {fmt(x.final)}</button>}
+              {x.estado !== 'revisada' && !(x.estado === 'sinLista' && x.humano) && <button className="btn sec" type="button" disabled={guardando} onClick={confirmar}>Confirmar {fmt(x.final)}</button>}
             </div>
+            {!(x.estado === 'sinLista' && x.humano) && (
+              <button className="btn sec" type="button" disabled={guardando} onClick={noLista} title="Acta, foto, encuesta o formato: la página vale 0 y sale de la revisión">No es lista de asistencia</button>
+            )}
           </form>
         )}
         <div className="btn-fila">
           <button className="btn sec" type="button" onClick={() => setIdx(Math.max(0, k - 1))} disabled={k === 0}>Anterior</button>
           <button className="btn sec" type="button" onClick={() => setIdx(Math.min(n - 1, k + 1))} disabled={k >= n - 1}>Siguiente</button>
-          {x.estado === 'revisada' && <button className="btn peligro" type="button" disabled={guardando} onClick={anular}>Quitar mi valor</button>}
+          {(x.estado === 'revisada' || (x.estado === 'sinLista' && x.humano)) && <button className="btn peligro" type="button" disabled={guardando} onClick={anular}>Quitar mi valor</button>}
         </div>
         {hist.length > 0 && (
           <details className="historial">
             <summary>Historial de esta página ({hist.length})</summary>
             <ol>{[...hist].reverse().map((h, i) => (
               <li key={i}><span className="nota">{new Date(h.fecha).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' })}{h.responsable ? ` · ${h.responsable}` : ''}</span><br />
-                {h.tipo === 'duplicado' ? `Duplicado: ${h.despues}` : h.tipo === 'anulación' ? `Quitó el valor ${fmt(h.antes)}` : `Conteo: ${fmt(h.antes)} → ${fmt(h.despues)}`}{h.motivo ? ` · ${h.motivo}` : ''}{h.observacion ? ` · “${h.observacion}”` : ''}</li>
+                {h.tipo === 'duplicado' ? `Duplicado: ${h.despues}` : h.tipo === 'anulación' ? `Quitó el valor ${fmt(h.antes)}` : h.tipo === 'no es lista' ? `No es lista de asistencia (antes ${fmt(h.antes)})` : `Conteo: ${fmt(h.antes)} → ${fmt(h.despues)}`}{h.motivo ? ` · ${h.motivo}` : ''}{h.observacion ? ` · “${h.observacion}”` : ''}</li>
             ))}</ol>
           </details>
         )}

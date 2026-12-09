@@ -109,6 +109,36 @@ export function anularRevision(fp, i, datos = {}) {
   });
 }
 
+// Una persona indica que la página no es una lista de asistencia (acta, foto, formato): vale 0.
+export function marcarNoLista(fp, i, anterior, datos = {}) {
+  return conPagina(fp, i, (p) => {
+    const { corregido, ...resto } = p;
+    return { ...resto, revision: { valor: 0, noEsLista: true, fecha: ahoraIso(), motivo: datos.motivo || 'No es lista de asistencia', observacion: datos.observacion || '', responsable: datos.responsable || '' },
+      historial: [...(p.historial || []), entrada('no es lista', anterior, 0, { ...datos, motivo: datos.motivo || 'No es lista de asistencia' })] };
+  });
+}
+
+// Revisión de un archivo completo (capacitaciones). 'aprobado': una persona miró todas las páginas
+// y confirma los números (cada página queda como revisada con su valor); 'observado': hay algo mal
+// y queda anotado hasta corregirlo. `paginas` = [{ i, valor }] con el número que se ve en pantalla.
+export function revisarArchivo(fp, decision, paginas = [], datos = {}) {
+  const fecha = ahoraIso();
+  return db.actualizar(fp, (rec) => {
+    const valores = new Map(paginas.map((x) => [x.i, x.valor]));
+    let conteo = rec.conteo;
+    if (decision === 'aprobado' && conteo?.paginas) {
+      conteo = { ...conteo, paginas: conteo.paginas.map((p) => {
+        if (!valores.has(p.i) || p.revision) return p;
+        const v = valores.get(p.i);
+        return { ...p, revision: { valor: v, fecha, motivo: 'Archivo aprobado: conteo confirmado', observacion: datos.observacion || '', responsable: datos.responsable || '' },
+          historial: [...(p.historial || []), entrada('conteo', v, v, { ...datos, motivo: 'Archivo aprobado: conteo confirmado' })] };
+      }) };
+    }
+    const aprobacion = { estado: decision, fecha, observacion: String(datos.observacion || '').slice(0, 500), responsable: String(datos.responsable || '').slice(0, 80), total: datos.total ?? null };
+    return { ...rec, conteo, aprobacion, historialAprobacion: [...(rec.historialAprobacion || []), aprobacion] };
+  });
+}
+
 // Decide si una página parecida a otra es la misma hoja ('si') o no ('no').
 export function decidirDuplicado(fp, i, decision, datos = {}) {
   return conPagina(fp, i, (p) => ({ ...p, decisionDuplicado: decision,
@@ -134,7 +164,7 @@ export async function guardarManual(rec, registros) {
 export const lectorDe = (fp) => lectores.get(fp);
 
 // --- Conteo automático de asistentes (sin IA) ---------------------------------
-export const VERSION_CONTEO = 7;
+export const VERSION_CONTEO = 8;
 export function porContar(registros) {
   return registros.filter((r) => ROLES_EVIDENCIA.has(r.clas.rol) && /\.pdf$/i.test(r.nombre)
     && r.conteo?.v !== VERSION_CONTEO && lectores.has(r.fp));
@@ -149,7 +179,8 @@ export async function contarArchivos(lista, { onProgreso, cancelado } = {}) {
       const blob = await lectores.get(rec.fp)();
       // Registros de recepción (renglones dobles, líneas tenues): se permite contar renglones de escritura.
       const renglones = /Cuidemos nuestro sistema|material pedag/i.test(rec.clas.tema);
-      const c = await contarPdf(blob, { cancelado, renglones });
+      // Capacitaciones: se guarda la imagen de TODAS las páginas para poder revisarlas en cualquier momento.
+      const c = await contarPdf(blob, { cancelado, renglones, todasLasVistas: rec.clas.sub === '8.2' });
       if (cancelado?.()) break;
       estado.filas += c.total;
       // Se guarda sobre el registro ACTUAL (no la copia del inicio) y se conserva todo lo humano

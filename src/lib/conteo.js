@@ -110,6 +110,106 @@ function mediaRect(img, x0, y0, x1, y1) {
   return n ? t / n : 0;
 }
 
+// Tinta de escritura en un rectángulo, sin las líneas impresas: se ignoran los tramos horizontales
+// más largos que el 35 % del ancho (renglones de la tabla, también cuando cruzan la celda en diagonal
+// por una hoja curva) y los verticales más altos que el 80 % (separadores de columna).
+function tintaEscrita(img, x0, y0, x1, y1) {
+  const { m, W, H } = img;
+  x0 = Math.max(0, Math.round(x0)); x1 = Math.min(W, Math.round(x1)); y0 = Math.max(0, Math.round(y0)); y1 = Math.min(H, Math.round(y1));
+  const w = x1 - x0, h = y1 - y0;
+  if (w < 4 || h < 3) return 0;
+  const d = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let x = 0;
+    while (x < w) {
+      if (!m[(y0 + y) * W + x0 + x]) { x++; continue; }
+      let e = x;
+      while (e < w && m[(y0 + y) * W + x0 + e]) e++;
+      if (e - x <= 0.35 * w) for (let k = x; k < e; k++) d[y * w + k] = 1;
+      x = e;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let y = 0;
+    while (y < h) {
+      if (!d[y * w + x]) { y++; continue; }
+      let e = y;
+      while (e < h && d[e * w + x]) e++;
+      if (e - y > 0.8 * h) for (let k = y; k < e; k++) d[k * w + x] = 0;
+      y = e;
+    }
+  }
+  return { d, w, h };
+}
+const fraccion = (t) => (t && t.d ? t.d.reduce((n, v) => n + v, 0) / t.d.length : 0);
+
+// Tinta que entra a la fila desde la de arriba (rabos de letras, firmas que bajan): componentes que
+// tocan el borde superior de la franja. Devuelve la tinta que queda sin ellos.
+function sinDerrame(t) {
+  if (!t || !t.d) return 0;
+  const { d, w, h } = t;
+  const v = new Uint8Array(d.length);
+  const pila = [];
+  const borde = Math.max(1, Math.round(0.15 * h));
+  for (let y = 0; y < borde; y++) for (let x = 0; x < w; x++) if (d[y * w + x]) { v[y * w + x] = 1; pila.push(y * w + x); }
+  while (pila.length) {
+    const k = pila.pop(), y = (k / w) | 0, x = k - y * w;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const yy = y + dy, xx = x + dx;
+      if (yy < 0 || yy >= h || xx < 0 || xx >= w) continue;
+      const q = yy * w + xx;
+      if (d[q] && !v[q]) { v[q] = 1; pila.push(q); }
+    }
+  }
+  let n = 0;
+  for (let i = 0; i < d.length; i++) if (d[i] && !v[i]) n++;
+  return n / d.length;
+}
+
+const TRAMOS = 48;
+function perfilTramos(img, x0, x1, y0, y1) {
+  const out = [];
+  for (let k = 0; k < TRAMOS; k++) {
+    const u0 = x0 + ((x1 - x0) * k) / TRAMOS, u1 = x0 + ((x1 - x0) * (k + 1)) / TRAMOS;
+    out.push(Math.round(1000 * fraccion(tintaEscrita(img, u0 + 1, y0, u1 - 1, y1))));
+  }
+  return out;
+}
+
+// Zona fotográfica: franja de al menos el 30 % del alto con muchos tonos medios (gris entre 60 y 185).
+// Una lista escaneada o fotografiada es papel blanco y tinta: sus franjas no pasan de 0,21; las fotos
+// del evento pegadas en una hoja con márgenes blancos superan 0,38 (medido en 415 páginas reales).
+export function zonaFoto({ data, width: W, height: H }) {
+  const N = 20, mid = new Array(N).fill(0), tot = new Array(N).fill(0);
+  for (let y = 0; y < H; y += 3) {
+    const s = Math.min(N - 1, Math.floor((y / H) * N));
+    for (let x = 0; x < W; x += 3) {
+      const i = (y * W + x) * 4;
+      const g = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      tot[s]++;
+      if (g > 60 && g < 185) mid[s]++;
+    }
+  }
+  const f = mid.map((v, i) => (tot[i] ? v / tot[i] : 0));
+  let mejor = 0;
+  for (let i = 0; i + 6 <= N; i++) mejor = Math.max(mejor, f.slice(i, i + 6).reduce((n, v) => n + v, 0) / 6);
+  return mejor;
+}
+
+// Irregularidad del alto de las filas, sin la tendencia lineal (la perspectiva de una foto agranda
+// las filas de abajo de forma pareja; un acta o formulario alterna casillas de alto distinto).
+// Listas reales: hasta 0,11. Actas de reunión y encuestas: 0,15 o más.
+function irregularidad(alturas) {
+  const n = alturas.length;
+  if (n < 4) return 0;
+  const mx = (n - 1) / 2, my = alturas.reduce((s, v) => s + v, 0) / n;
+  let sxy = 0, sxx = 0;
+  alturas.forEach((y, x) => { sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; });
+  const b = sxy / sxx;
+  const r = alturas.reduce((s, y, x) => s + (y - (my + b * (x - mx))) ** 2, 0) / n;
+  return Math.sqrt(r) / my;
+}
+
 // Respaldo cuando no hay tabla reconocible pero la página es un formato (mucho papel blanco):
 // cuenta renglones de escritura (bloques de tinta separados por espacio) bajo el encabezado.
 // Segundo método, independiente de la cantidad de tinta: ¿hay ESCRITURA en el recuadro?
@@ -310,6 +410,9 @@ function contarUnaTabla(imageData, { renglones = false, pagina = 1 } = {}) {
   let linFinal = null;
   // En los registros de recepción la página 1 es el acta (formulario): ahí se exige la tabla completa.
   const respaldo = () => {
+    // Sin tabla: si una franja grande de la página es fotografía, es una foto del evento con márgenes.
+    const foto = zonaFoto(imageData);
+    if (foto >= 0.3) return { filas: 0, tabla: false, foto: true, zonaFoto: foto, blanco };
     if (!(renglones && blanco > 0.8 && imgFinal)) return { filas: 0, tabla: false, blanco };
     const r = contarRejilla(imgFinal, linFinal, { exigirColumnas: pagina === 1 });
     return { filas: r.filas, tabla: false, estimado: true, revisar: !!r.revisar, motivos: r.revisar ? ['rejilla'] : [], blanco };
@@ -494,7 +597,14 @@ function contarUnaTabla(imageData, { renglones = false, pagina = 1 } = {}) {
     const tintaNo = noCol && noCol[1] - noCol[0] > 12 ? mediaRect(img, noCol[0] + 5, y0, noCol[1] - 4, y1) : -1;
     // Última columna (firma, o la primera si la hoja quedó al revés): para detectar firmas sin nombre.
     const tintaFirma = celda.length >= 3 ? (noDer ? celda[0] : celda[celda.length - 1]) : 0;
-    medidas.push({ tinta, frac, tintaNo, celda, a, b, cel, tintaClave, tintaFirma });
+    // La misma celda de firma sin líneas impresas (una línea torcida no es una firma).
+    const cFirma = bordes.length >= 4 ? (noDer ? [bordes[0], bordes[1]] : [bordes[bordes.length - 2], bordes[bordes.length - 1]]) : null;
+    const firmaT = cFirma ? tintaEscrita(img, cFirma[0] + 5, a + 2, cFirma[1] - 4, b - 1) : null;
+    const claveT = noDer ? tintaEscrita(img, xb - anchoClave, a + 2, xb - 5, b - 1) : tintaEscrita(img, xa + 5, a + 2, xa + anchoClave, b - 1);
+    // Perfil de tinta de la fila en tramos iguales del ancho de la tabla: sirve para reconocer la
+    // misma hoja escaneada dos veces (lo escrito ocupa exactamente los mismos tramos, en el mismo orden).
+    const perfil = perfilTramos(img, xa, xb, y0, y1);
+    medidas.push({ tinta, frac, tintaNo, celda, a, b, cel, tintaClave, tintaFirma, firmaT, claveT, perfil });
   }
   if (medidas.length < 5) return respaldo();
   // Encabezado impreso: "No." en negrilla con mucha más tinta que el número de la fila siguiente.
@@ -519,7 +629,7 @@ function contarUnaTabla(imageData, { renglones = false, pagina = 1 } = {}) {
     return Math.max(par.length ? Math.max(...par) : 1, x.tintaClave ?? 0);
   };
   const llena = medidas.map((x) => !oscura(x) && clave(x) > 0.03 && (x.tinta > 0.05 || (x.tinta > 0.02 && x.frac < 0.6)));
-  const filas = llena.filter(Boolean).length;
+  let filas = llena.filter(Boolean).length;
   // Método B: lo que queda de cada celda al quitar la plantilla impresa de su columna.
   const validas = medidas.filter((x) => !oscura(x));
   const ncol = Math.max(0, ...medidas.map((x) => x.cel.length));
@@ -541,7 +651,7 @@ function contarUnaTabla(imageData, { renglones = false, pagina = 1 } = {}) {
   }
   for (const x of medidas) delete x.cel;
   const llenaB = medidas.map((x) => !oscura(x) && x.escrita);
-  const filasB = llenaB.filter(Boolean).length;
+  let filasB = llenaB.filter(Boolean).length;
   // Filas llenas separadas por 2 o más vacías: algo raro (lista partida, marcas sueltas): se revisa.
   let ultima = -1;
   // En los registros de recepción (renglones dobles) los huecos son normales: no se marcan.
@@ -549,13 +659,36 @@ function contarUnaTabla(imageData, { renglones = false, pagina = 1 } = {}) {
   // Clasificación de cada fila, como la lee una persona:
   //   L llena (A y B ven escritura) · D dudosa (solo uno de los dos métodos la ve) ·
   //   F firma sin nombre ni documento · V vacía · X barra o encabezado impreso.
+  //   Una fila dudosa o con firma sola cuya tinta entra toda desde la fila de arriba (rabos de
+  //   letras o la firma de la persona anterior) es una fila vacía.
   const estadoFila = medidas.map((x, i) => {
     if (oscura(x)) return 'X';
     if (llena[i] && llenaB[i]) return 'L';
-    if (llena[i] || llenaB[i]) return 'D';
-    if (x.tintaFirma > 0.05 && x.tintaClave < 0.015) return 'F';
+    const arribaLlena = i > 0 && (llena[i - 1] || llenaB[i - 1]);
+    if (llena[i] || llenaB[i]) {
+      if (arribaLlena && sinDerrame(x.claveT) < 0.004) return 'V';
+      return 'D';
+    }
+    const firma = fraccion(x.firmaT);
+    // Firma sin nombre: tinta en la celda de firma tanto con las líneas como sin ellas (una línea
+    // torcida o el borde de la hoja no son firma) y que no baje de la fila de arriba.
+    if (x.tintaFirma > 0.05 && firma > 0.03 && x.tintaClave < 0.015 && !(arribaLlena && sinDerrame(x.firmaT) < 0.01)) return 'F';
     return 'V';
   });
+  // Lo que se cuenta sigue las filas clasificadas: una dudosa por derrame no suma en ningún método.
+  estadoFila.forEach((e, i) => { if (e === 'V') { llena[i] = false; llenaB[i] = false; } });
+  filas = llena.filter(Boolean).length;
+  filasB = llenaB.filter(Boolean).length;
+  // Se resta lo impreso (lo que aparece igual en todas las filas: números, puntos guía) para que el
+  // perfil refleje solo lo escrito a mano.
+  const base = [];
+  for (let k = 0; k < TRAMOS; k++) base.push(mediana(medidas.filter((x) => !oscura(x)).map((x) => x.perfil[k])));
+  const perfil = medidas.map((x, i) => (estadoFila[i] === 'L' || estadoFila[i] === 'D' ? x.perfil.map((v, k) => Math.max(0, v - base[k])) : null));
+  // Lo escrito arriba de la tabla (fecha, lugar, tema): dos hojas de la misma casa con temas distintos
+  // tienen las mismas personas, pero no el mismo tema escrito.
+  const techo = (encabezado ? encabezado.a : medidas[0].a);
+  const perfilEnc = techo - 2.5 * p > 0 ? perfilTramos(img, x0, x1, Math.round(techo - 2.5 * p), techo - 3) : null;
+  for (const x of medidas) { delete x.firmaT; delete x.claveT; }
   const filasDudosas = estadoFila.filter((e) => e === 'D').length;
   const filasSoloFirma = estadoFila.filter((e) => e === 'F').length;
   if (filasSoloFirma && !motivos.includes('firmas')) { revisar = true; motivos.push('firmas'); }
@@ -568,6 +701,10 @@ function contarUnaTabla(imageData, { renglones = false, pagina = 1 } = {}) {
   // Calidad de la imagen (0 a 1): papel blanco, inclinación, regularidad de las filas.
   const alturas = medidas.map((x) => x.b - x.a);
   const mAlt = alturas.reduce((n, v) => n + v, 0) / alturas.length;
+  // Acta, encuesta o formulario con casillas: sin columna "No." y con filas de alto irregular.
+  // No es una lista de asistencia (las personas que figuran ahí son responsables o encuestados).
+  const irreg = irregularidad(alturas);
+  const formulario = !(noIzq || noDer) && irreg >= 0.13 && !renglones;
   const cv = Math.sqrt(alturas.reduce((n, v) => n + (v - mAlt) ** 2, 0) / alturas.length) / Math.max(1, mAlt);
   const calidad = Math.max(0, Math.min(1, 1
     - Math.max(0, 0.82 - blanco) * 1.5
@@ -591,9 +728,9 @@ function contarUnaTabla(imageData, { renglones = false, pagina = 1 } = {}) {
   // así que se toma el mayor entre filas con tinta y renglones de escritura.
   if (renglones && p > 0.035 * H) {
     const nr = contarRejilla(img, L).filas || 0;
-    if (nr > filas && nr <= medidas.length) return { filas: nr, filasB: nr, filasImpresas: medidas.length, tabla: true, estimado: true, revisar, motivos, giro: mejor.rot, angulo: mejor.a, blanco, calidad, ruido, filasDudosas, filasSoloFirma, filasNoLeidas, geo, huella };
+    if (nr > filas && nr <= medidas.length) return { filas: nr, filasB: nr, filasImpresas: medidas.length, tabla: true, estimado: true, revisar, motivos, giro: mejor.rot, angulo: mejor.a, blanco, calidad, ruido, filasDudosas, filasSoloFirma, filasNoLeidas, geo, huella, perfil };
   }
-  return { filas, filasB, llena, llenaB, filasImpresas: medidas.length, tabla: true, revisar, motivos, giro: mejor.rot, angulo: mejor.a, blanco, calidad, ruido, filasDudosas, filasSoloFirma, filasNoLeidas, geo, huella, yTabla: [medidas[0].a, medidas[medidas.length - 1].b], detalle: medidas, cols: { x0, x1, vs, noIzq, noDer, W } };
+  return { filas, filasB, llena, llenaB, filasImpresas: medidas.length, tabla: true, revisar, motivos, giro: mejor.rot, angulo: mejor.a, blanco, calidad, ruido, filasDudosas, filasSoloFirma, filasNoLeidas, geo, huella, perfil, perfilEnc, irregularidad: Math.round(irreg * 1000) / 1000, ...(formulario ? { formulario: true } : {}), yTabla: [medidas[0].a, medidas[medidas.length - 1].b], detalle: medidas, cols: { x0, x1, vs, noIzq, noDer, W } };
 }
 
 // Una página puede traer DOS listas (dos hojas en la misma foto o escaneo). Después de contar la

@@ -34,6 +34,18 @@ Todo corre en el navegador, sin IA ni servicios externos. El conteo pesado va en
 7. **Revisión humana**: en Verificación se ve la página como la leyó el motor (girada y enderezada) con las filas marcadas por color, zoom, número, motivo, observación y responsable. Cada cambio guarda valor anterior, nuevo, fecha, motivo y responsable. Una corrección de conteo no anula un duplicado.
 8. **Controles de integridad**: subcomponentes, jornadas, archivos únicos, duplicados, errores (pendientes, nunca cero), correcciones, meses, sectores (jornadas conjuntas) y exportación CSV = tablero.
 
+9. **Páginas que no son listas**: una foto del evento pegada en una hoja con márgenes blancos (franja grande de tonos medios) y un acta, encuesta o formulario (sin columna "No." y con casillas de alto irregular) quedan como *Sin lista* automáticamente. En Verificación, el botón **No es lista de asistencia** deja cualquier página en 0 con historial.
+10. **Filas vacías**: una celda de firma con solo una línea torcida o la tinta que baja de la fila de arriba (rabos de letras, firmas largas) ya no cuenta como "firma sin nombre" ni como fila dudosa.
+11. **La misma lista dos veces en el mismo PDF**: además de la imagen idéntica, se compara lo escrito a mano fila por fila (perfil de 48 tramos sin lo impreso). Dos escaneos de la misma hoja dan 0,96 o más; hojas distintas con las mismas personas (casa a casa, un tema por hoja) hasta 0,84. Desde 0,9 la página queda como *Posible duplicado* y no suma hasta que una persona decida.
+
+### Capacitación (8.2): regla estricta y revisión por archivo
+- Una página de capacitación solo se verifica sola con confianza ≥ 95 % e imagen ≥ 85 % de calidad.
+- En la pestaña **8.2 Capacitación**, *Revisión de soportes de capacitación* lista cada PDF con su estado (sin revisar, con observaciones, aprobado). Al abrirlo se ven todas sus páginas (también las actas digitales), se corrige cualquier número ahí mismo y el archivo se **aprueba** o se marca **con observaciones**, con fecha, responsable y motivo. Para aprobar primero se deciden los posibles duplicados y errores.
+- Al contar, se guarda la imagen de todas las páginas de capacitación para revisarlas en cualquier momento sin volver a cargar el ZIP.
+
+### Enlace de SharePoint
+En la cabecera se pega una vez el enlace de la carpeta de SharePoint del consorcio; queda guardado en ese navegador y el botón **Descargar de SharePoint** lo abre en otra pestaña. Solo acepta direcciones https.
+
 ### Límites conocidos
 - No hay OCR de nombres ni documentos: no detecta a la misma persona escrita dos veces en una lista ni lee identidades.
 - Fotos curvas o con sombras fuertes y listas con dos tablas en la misma imagen quedan para revisión (no se verifican solas).
@@ -42,9 +54,9 @@ Todo corre en el navegador, sin IA ni servicios externos. El conteo pesado va en
 ## Pruebas
 
 ```bash
-npm test                                   # 40 pruebas unitarias (node --test) + clasificador
+npm test                                   # 52 pruebas unitarias (node --test) + clasificador
 npm run dev                                # en otra terminal, para las dos siguientes
-python3 pruebas/e2e.py                     # ZIP sintético de punta a punta (ZIP anidado, PDF dañado, copia en dos carpetas, reescaneo)
+python3 pruebas/e2e.py                     # ZIP sintético de punta a punta (ZIP anidado, PDF dañado, copia en dos carpetas, reescaneo, misma hoja dos veces en un PDF, foto con márgenes, aprobación de capacitación, enlace de SharePoint)
 python3 pruebas/evaluar.py <carpeta ZIP>   # contra el conteo de referencia (pruebas/referencia.json), con conjuntos de ajuste y de evaluación separados
 ```
 
